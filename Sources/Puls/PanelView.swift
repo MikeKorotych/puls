@@ -1,0 +1,86 @@
+import PulsCore
+import SwiftUI
+
+struct PanelView: View {
+    static let width: CGFloat = 384
+
+    @ObservedObject var store: Store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            PanelHeader(store: store)
+            if store.history.seconds.isEmpty {
+                ProgressView("Рахую першу секунду…").controlSize(.small).frame(maxWidth: .infinity, minHeight: 180)
+            } else {
+                switch store.look {
+                case .who: WhoView(store: store)
+                case .tape: TapeView(history: store.history)
+                case .chip: ChipView(history: store.history, leaders: store.leaders)
+                }
+            }
+        }
+        .font(.system(size: 13)).monospacedDigit()
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .frame(width: Self.width)
+        .onAppear { store.appeared() }
+        .onDisappear { store.disappeared() }
+    }
+}
+
+private struct PanelHeader: View {
+    @ObservedObject var store: Store
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Picker("Вигляд", selection: $store.look) {
+                ForEach(Look.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().buttonSizing(.flexible)
+            Button { openURL(Project.url) } label: {
+                Image(systemName: "gearshape").hidden().overlay { Image(nsImage: Project.mark).resizable().scaledToFit() }
+            }
+            .buttonStyle(.glass).buttonBorderShape(.circle).help("Код на GitHub. Сподобалося – поставте зірочку")
+            .accessibilityElement(children: .ignore).accessibilityLabel("Пульс на GitHub").accessibilityAddTraits(.isButton)
+            .accessibilityAction { openURL(Project.url) }
+            Menu("Меню", systemImage: "gearshape") { menu }
+                .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.circle).menuIndicator(.hidden).fixedSize()
+                // A menu with only a picture for a label is missing from the accessibility tree.
+                .accessibilityRepresentation { Menu("Меню") { menu } }
+        }
+        .focusEffectDisabled()
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button("Налаштування…") { openSettings() }.keyboardShortcut(",")
+        Button("Відкрити «Моніторинг системи»") {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") { NSWorkspace.shared.open(url) }
+        }
+        Divider()
+        Button("Вийти") { NSApp.terminate(nil) }
+    }
+}
+
+/// Widths and heights glide to the next second instead of jumping.
+struct Glide<Value: Equatable>: ViewModifier {
+    let value: Value
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    func body(content: Content) -> some View { content.animation(isStill ? nil : .easeOut(duration: 0.35), value: value) }
+}
+
+/// A title on the left, a number on the right.
+struct Caption<Trailing: View>: View {
+    let title: String
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(title).fontWeight(.semibold)
+            Spacer(minLength: 0)
+            trailing
+        }
+        .lineLimit(1)
+    }
+}

@@ -1,0 +1,5 @@
+# The prototype holds real recordings of one Mac: process names, installed apps, local paths.
+prototype/
+.build/
+build/
+.DS_Store
