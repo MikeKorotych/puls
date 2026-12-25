@@ -10,7 +10,7 @@ struct ChipView: View {
         let second = history.last, uses = history.uses
         VStack(alignment: .leading, spacing: 11) {
             Text(about(second)).foregroundStyle(Theme.quiet)
-            VStack(spacing: 0) {
+            VStack(spacing: 11) {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack(alignment: .top, spacing: 14) {
                         cores(second)
@@ -161,7 +161,7 @@ private struct MemoryStrip: View {
     }
 }
 
-/// What did not fit runs out of the chip. Both strips have the same scale.
+/// What did not fit on the chip. Both strips have the same scale.
 private struct Spill: View {
     let swap: Double
     let size: Double
@@ -169,18 +169,14 @@ private struct Spill: View {
     var body: some View {
         let isDry = swap < 50_000_000
         VStack(spacing: 4) {
-            VStack(alignment: .trailing, spacing: 0) {
-                (isDry ? Theme.hair : Theme.warningFill).frame(width: 9, height: 14)
-                GeometryReader { space in
-                    HStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        Theme.warningFill.frame(width: isDry ? 0 : space.size.width * min(1, swap / size))
-                    }
-                    .modifier(Glide(value: swap))
+            GeometryReader { space in
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Theme.warningFill.frame(width: isDry ? 0 : space.size.width * min(1, swap / size))
                 }
-                .frame(height: 26).background(Theme.faint)
-                .clipShape(.rect(topLeadingRadius: 6, bottomLeadingRadius: 6, bottomTrailingRadius: 6))
+                .modifier(Glide(value: swap))
             }
+            .frame(height: 26).background(Theme.faint).clipShape(.rect(cornerRadius: 6))
             Caption(title: "Диск") {
                 Text(isDry ? "пам’ять уся на чипі" : "\(Format.size(swap)) пам’яті не вмістилося").foregroundStyle(isDry ? Theme.quiet : Theme.warning)
             }

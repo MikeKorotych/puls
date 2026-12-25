@@ -28,7 +28,7 @@ The switch is at the top of the panel. The app remembers the last choice.
 
 - **«Хто» (who).** First a verdict: all calm, short of memory, processor busy, or both. Below it two bars show the share of every app, with the culprit in blue. Point at a row to see that app in both bars. Click it to see its busiest processes or to quit it.
 - **«Стрічка» (tape).** The last minute: processor, graphics, memory, disk and network on one time axis. Move the pointer over the graphs or press `←` and `→`, and all the numbers go to that second. The ribbon at the bottom shows who was the busiest.
-- **«Чип» (chip).** A drawing of the chip: every core fills up from the bottom, the darker part belongs to the system. Memory that did not fit runs out onto the disk.
+- **«Чип» (chip).** A drawing of the chip: every core fills up from the bottom, the darker part belongs to the system. Below it is the memory that did not fit and lies on the disk.
 
 <img src="docs/tape.png" width="384" alt="The «Стрічка» view on made-up data"> <img src="docs/chip.png" width="384" alt="The «Чип» view on made-up data">
 
