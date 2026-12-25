@@ -1,44 +1,31 @@
-// Draws Resources/AppIcon.icns: a chip with a pulse inside. Usage: swift Tools/make-icon.swift
-import AppKit
-
-func picture(_ pixels: Int) -> Data {
-    let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                  isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-    let unit = CGFloat(pixels) / 1024
-    func box(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ radius: CGFloat) -> NSBezierPath {
-        NSBezierPath(roundedRect: NSRect(x: x * unit, y: y * unit, width: width * unit, height: height * unit), xRadius: radius * unit, yRadius: radius * unit)
-    }
-    let plate = box(100, 100, 824, 824, 186)
-    NSGradient(starting: NSColor(srgbRed: 0.05, green: 0.11, blue: 0.21, alpha: 1), ending: NSColor(srgbRed: 0.10, green: 0.23, blue: 0.40, alpha: 1))!.draw(in: plate, angle: 90)
-    let blue = NSColor(srgbRed: 0.45, green: 0.73, blue: 1.0, alpha: 1)
-    // The chip and its legs.
-    NSColor.white.withAlphaComponent(0.30).setFill()
-    for at in [372.0, 482, 592] as [CGFloat] {
-        for edge in [196.0, 772] as [CGFloat] {
-            box(at, edge, 60, 56, 14).fill()
-            box(edge, at, 56, 60, 14).fill()
-        }
-    }
-    NSColor.white.withAlphaComponent(0.13).setFill()
-    box(252, 252, 520, 520, 96).fill()
-    // The pulse inside it.
-    let pulse = NSBezierPath()
-    for (index, point) in [(312, 512), (404, 512), (462, 652), (556, 372), (614, 512), (712, 512)].enumerated() {
-        let place = NSPoint(x: CGFloat(point.0) * unit, y: CGFloat(point.1) * unit)
-        index == 0 ? pulse.move(to: place) : pulse.line(to: place)
-    }
-    pulse.lineWidth = 52 * unit
-    pulse.lineCapStyle = .round
-    pulse.lineJoinStyle = .round
-    blue.setStroke()
-    pulse.stroke()
-    NSGraphicsContext.restoreGraphicsState()
-    return bitmap.representation(using: .png, properties: [:])!
-}
+// Packs Tools/icon.png (a kettlebell with a pulse cut through it) into Resources/AppIcon.icns. Usage: swift Tools/make-icon.swift
+import SwiftUI
 
 let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let art = NSBitmapImageRep(data: try Data(contentsOf: root.appending(path: "Tools/icon.png")))!.cgImage!
+
+func picture(_ pixels: Int) -> Data {
+    let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.interpolationQuality = .high
+    let unit = CGFloat(pixels) / 1024
+    // The plate and margins of the macOS icon grid.
+    let plate = CGRect(x: 100 * unit, y: 100 * unit, width: 824 * unit, height: 824 * unit)
+    let outline = Path(roundedRect: plate, cornerRadius: 186 * unit, style: .continuous).cgPath
+    context.saveGState()
+    context.setShadow(offset: CGSize(width: 0, height: -10 * unit), blur: 20 * unit, color: CGColor(gray: 0, alpha: 0.3))
+    context.addPath(outline)
+    context.setFillColor(CGColor(gray: 0, alpha: 1))
+    context.fillPath()
+    context.restoreGState()
+    context.addPath(outline)
+    context.clip()
+    // In the smallest sizes the symbol comes closer, otherwise it is hard to make out.
+    let zoom: CGFloat = pixels <= 32 ? 1.2 : 1
+    context.draw(art, in: plate.insetBy(dx: plate.width * (1 - zoom) / 2, dy: plate.height * (1 - zoom) / 2))
+    return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+}
+
 let set = FileManager.default.temporaryDirectory.appending(path: "Puls-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
 for size in [16, 32, 128, 256, 512] {
