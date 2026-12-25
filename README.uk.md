@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="Іконка Пульсу">
+
 # Пульс
 
 [English](README.md)

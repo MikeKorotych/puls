@@ -1,4 +1,8 @@
+<img src="docs/icon.png" width="128" alt="Puls icon">
+
 # Puls
+
+[![Tests](https://github.com/MikeKorotych/puls/actions/workflows/tests.yml/badge.svg)](https://github.com/MikeKorotych/puls/actions/workflows/tests.yml) [![Release](https://img.shields.io/github/v/release/MikeKorotych/puls)](https://github.com/MikeKorotych/puls/releases/latest)
 
 [Українською](README.uk.md)
 
