@@ -22,6 +22,8 @@ public enum Owner: Hashable, Sendable {
         }
     }
 
+    public init(pid: pid_t) { self.init(path: Processes.path(pid)) }
+
     /// Some tools are kept as `tool/versions/2.1.35`, and the number alone says nothing.
     static func command(_ path: String) -> String {
         let parts = path.split(separator: "/").map(String.init)

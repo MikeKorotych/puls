@@ -36,7 +36,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped).toggleStyle(.checkbox)
-        .frame(width: 480, height: 440)
+        .frame(width: 480, height: 480)
         // The pictures are live, like the panel.
         .onAppear { store.appeared() }.onDisappear { store.disappeared() }
     }

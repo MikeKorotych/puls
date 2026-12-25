@@ -44,7 +44,9 @@ final class Processes {
         // The process itself first: a simulator is one, whoever has started it.
         if Owner(path: path) == .simulators { return .simulators }
         let head = responsible?(pid) ?? 0
-        return Owner(path: head > 0 && head != pid ? self.path(head) : path)
+        // The one that was responsible may have quit already.
+        let responsible = head > 0 && head != pid ? self.path(head) : ""
+        return Owner(path: responsible.isEmpty ? path : responsible)
     }
 
     /// `cores` turns the time into a share of the whole processor. The first call has nothing to compare with.

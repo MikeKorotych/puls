@@ -87,8 +87,13 @@ final class Store: ObservableObject {
         guard windows == 1 else { return }
         sampler.setWatched(true)
         isPointed = false
-        leaders = newest.leaders(5)
-        history = newest
+        // The panel still has the picture from the last time: nothing may glide from there to now.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            leaders = newest.leaders(5)
+            history = newest
+        }
     }
 
     func disappeared() {
@@ -107,8 +112,11 @@ final class Store: ObservableObject {
     // MARK: Quitting an app
 
     func running(_ owner: Owner) -> [NSRunningApplication] {
-        guard case .app(let path) = owner else { return [] }
-        return NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.path == path && $0.processIdentifier != getpid() }
+        guard case .app = owner else { return [] }
+        // By the process and not by the bundle: for Safari the two paths differ. Helpers quit along with their app.
+        return NSWorkspace.shared.runningApplications.filter { app in
+            app.activationPolicy != .prohibited && app.processIdentifier != getpid() && Owner(pid: app.processIdentifier) == owner
+        }
     }
 
     /// The same as ⌘Q: the app may still ask what to do with unsaved work.

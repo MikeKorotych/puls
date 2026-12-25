@@ -13,6 +13,7 @@ public final class Sampler: @unchecked Sendable {
     private var turn = 0
     private var last: (time: UInt64, ticks: [[UInt32]], disk: (read: Double, written: Double), network: (received: Double, sent: Double))?
     private var apps: [Owner: Use] = [:]
+    private var temperature: Double?, watts: Double?
 
     public init() {}
 
@@ -29,7 +30,7 @@ public final class Sampler: @unchecked Sendable {
 
     public func stop() { timer?.cancel() }
 
-    /// Somebody looks at the numbers: apps are counted more often, and the sensors are read at all.
+    /// Somebody looks at the numbers: apps are counted and the sensors are read more often.
     public func setWatched(_ isWatched: Bool) {
         queue.async { [self] in
             self.isWatched = isWatched
@@ -48,6 +49,10 @@ public final class Sampler: @unchecked Sendable {
         }
         let passed = Double(now - old.time) / 1e9
         guard passed > 0.2 else { return nil }
+        if isWatched || turn % 5 == 0 {
+            temperature = thermometer?.read()
+            watts = Meters.watts()
+        }
         if turn % (isWatched ? 2 : 5) == 0 { apps = processes.read(cores: ticks.count, othersEvery: isWatched ? 15 : 60) }
         turn += 1
         var second = Second()
@@ -59,10 +64,8 @@ public final class Sampler: @unchecked Sendable {
         second.written = max(0, disk.written - old.disk.written) / passed
         second.received = max(0, network.received - old.network.received) / passed
         second.sent = max(0, network.sent - old.network.sent) / passed
-        if isWatched {
-            second.temperature = thermometer?.read()
-            second.watts = Meters.watts()
-        }
+        second.temperature = temperature
+        second.watts = watts
         second.apps = apps
         return (second, passed < 6)
     }
