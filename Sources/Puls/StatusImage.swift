@@ -8,10 +8,10 @@ enum BarStyle: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .numbers: "Процесор і пам’ять числами"
-        case .cores: "Ядра й пам’ять"
-        case .line: "Крива за 40 секунд"
-        case .level: "Лише рівень"
+        case .numbers: t("Процесор і пам’ять числами", "CPU and memory in numbers")
+        case .cores: t("Ядра й пам’ять", "Cores and memory")
+        case .line: t("Крива за 40 секунд", "Curve of the last 40 seconds")
+        case .level: t("Лише рівень", "Only the level")
         }
     }
 }
@@ -27,7 +27,7 @@ enum StatusImage {
         let isBad = history.verdict != .calm, busy = history.busy, last = history.last
         let memory = last.asked / max(1, history.machine.memory)
         // Whole pixels and whole percents: anything finer is not seen.
-        let key: [Int] = [isBad ? 1 : 0] + {
+        let key: [Int] = [isBad ? 1 : 0, Language.current == .ukrainian ? 1 : 0] + {
             switch style {
             case .numbers: [percent(busy), percent(memory)]
             case .cores: last.cores.map { Int(($0.total * 22).rounded()) } + [Int((min(1, memory) * 60).rounded())]
@@ -44,7 +44,7 @@ enum StatusImage {
         case .level: level(busy, ink)
         }
         image.isTemplate = !isBad
-        image.accessibilityDescription = "Пульс: процесор \(Format.percent(busy)), пам’ять \(Format.percent(memory))" + (isBad ? ", Mac перевантажений" : "")
+        image.accessibilityDescription = t("Пульс: процесор \(Format.percent(busy)), пам’ять \(Format.percent(memory))", "Puls: CPU \(Format.percent(busy)), memory \(Format.percent(memory))") + (isBad ? t(", Mac перевантажений", ", the Mac is overloaded") : "")
         ready[style] = (key, image)
         return image
     }

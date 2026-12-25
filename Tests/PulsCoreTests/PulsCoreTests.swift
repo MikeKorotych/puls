@@ -14,7 +14,7 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
     return second
 }
 
-@Suite struct Owners {
+@Suite(.inUkrainian) struct Owners {
     @Test(arguments: [
         ("/Applications/Browser.app/Contents/Frameworks/Browser Helper.app/Contents/MacOS/Browser Helper", browser),
         ("/Applications/Safari.app/Contents/MacOS/Safari", .app(path: "/Applications/Safari.app")),
@@ -44,7 +44,7 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
     }
 }
 
-@Suite struct Verdicts {
+@Suite(.inUkrainian) struct Verdicts {
     private func history(_ seconds: [Second]) -> History { History(machine: mac, seconds: seconds) }
 
     @Test func oneBusySecondIsNotAState() {
@@ -82,7 +82,7 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
     }
 }
 
-@Suite struct Minutes {
+@Suite(.inUkrainian) struct Minutes {
     @Test func onlyTheLastMinuteIsKept() {
         var history = History(machine: mac)
         for index in 0..<75 { history.add(second(Double(index) / 100)) }
@@ -104,7 +104,7 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
     }
 }
 
-@Suite struct Counters {
+@Suite(.inUkrainian) struct Counters {
     @Test func loadsSurviveTheCounterStartingOver() {
         let loads = Meters.loads(from: [[UInt32.max - 9, 0, 0, 0]], to: [[20, 30, 30, 10]])
         #expect(loads == [CoreLoad(programs: 0.4, system: 0.3)])
@@ -132,7 +132,7 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
     }
 }
 
-@Suite struct Texts {
+@Suite(.inUkrainian) struct Texts {
     @Test func numbers() {
         #expect(Format.percent(0.426) == "43\u{A0}%")
         #expect(Format.size(3.25 * giga) == "3,2\u{A0}ГБ" || Format.size(3.25 * giga) == "3,3\u{A0}ГБ")
@@ -151,4 +151,16 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
         #expect(Format.processName("node") == "node")
         #expect(Format.processName(" Helper") == " Helper")
     }
+}
+
+@Suite(.inEnglish) struct EnglishTexts {
+    @Test func numbers() {
+        #expect(Format.percent(0.426) == "43%")
+        #expect(Format.size(9.97 * giga) == "10\u{A0}GB")
+        #expect(Format.speed(1_500_000) == "1.5\u{A0}MB/s")
+        #expect(Format.processes(1) == "1\u{A0}process" && Format.processes(1200) == "1,200\u{A0}processes")
+    }
+
+    @Test(arguments: [(["en-US", "uk-UA"], Language.english), (["uk-UA", "en-US"], .ukrainian), (["ru-UA", "uk-UA"], .ukrainian), (["de-DE"], .english), ([], .english)])
+    func language(_ preferred: [String], _ language: Language) { #expect(Language.best(of: preferred) == language) }
 }

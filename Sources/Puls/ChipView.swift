@@ -43,15 +43,15 @@ struct ChipView: View {
     }
 
     private func about(_ second: Second) -> String {
-        [history.machine.chip, second.temperature.map { Format.number($0) + "\u{00A0}°C" }, second.watts.map { Format.number($0) + "\u{00A0}Вт" }]
+        [history.machine.chip, second.temperature.map { Format.number($0) + "\u{00A0}°C" }, second.watts.map { Format.number($0) + t("\u{00A0}Вт", "\u{00A0}W") }]
             .compactMap { $0 }.joined(separator: ", ")
     }
 
     private func cores(_ second: Second) -> some View {
         let machine = history.machine
         return VStack(alignment: .leading, spacing: 9) {
-            CoreGroup(title: machine.efficient.isEmpty ? "Ядра" : "Швидкі ядра", loads: loads(machine.fast, second), height: 66)
-            if !machine.efficient.isEmpty { CoreGroup(title: "Ощадні ядра", loads: loads(machine.efficient, second), height: 32) }
+            CoreGroup(title: machine.efficient.isEmpty ? t("Ядра", "Cores") : t("Швидкі ядра", "Performance cores"), loads: loads(machine.fast, second), height: 66)
+            if !machine.efficient.isEmpty { CoreGroup(title: t("Ощадні ядра", "Efficiency cores"), loads: loads(machine.efficient, second), height: 32) }
         }
     }
 
@@ -62,7 +62,7 @@ struct ChipView: View {
     @ViewBuilder private func graphics(_ second: Second) -> some View {
         let gpu = second.gpu ?? 0, count = history.machine.gpuCores > 0 ? history.machine.gpuCores : 1, columns = count == 1 ? 1 : count > 10 ? 4 : 2
         VStack(alignment: .leading, spacing: 4) {
-            Caption(title: "Графіка") { Text(Format.percent(gpu)).foregroundStyle(Theme.quiet) }.font(.system(size: 12))
+            Caption(title: t("Графіка", "Graphics")) { Text(Format.percent(gpu)).foregroundStyle(Theme.quiet) }.font(.system(size: 12))
             // macOS knows only the load of all of it, so the cells fill up one after another.
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                 ForEach(0..<((count + columns - 1) / columns), id: \.self) { row in
@@ -123,7 +123,7 @@ private struct CoreGroup: View {
         .modifier(Glide(value: load))
         .frame(maxWidth: .infinity).frame(height: height)
         .background(Theme.faint).clipShape(.rect(cornerRadius: 5))
-        .help("Програми \(Format.percent(load.programs)), система \(Format.percent(load.system))")
+        .help(t("Програми \(Format.percent(load.programs)), система \(Format.percent(load.system))", "Programs \(Format.percent(load.programs)), system \(Format.percent(load.system))"))
     }
 }
 
@@ -133,11 +133,11 @@ private struct MemoryStrip: View {
 
     var body: some View {
         let parts: [(name: String, bytes: Double, color: Color)] = [
-            ("система", memory.system, Theme.grey), ("програми", memory.programs, Theme.accent),
-            ("стиснуте", memory.compressed, Theme.deep), ("кеш", memory.cache, Theme.greyest),
+            (t("система", "system"), memory.system, Theme.grey), (t("програми", "programs"), memory.programs, Theme.accent),
+            (t("стиснуте", "compressed"), memory.compressed, Theme.deep), (t("кеш", "cache"), memory.cache, Theme.greyest),
         ]
         VStack(alignment: .leading, spacing: 4) {
-            Caption(title: "Пам’ять") { Text(Format.size(size)).foregroundStyle(Theme.quiet) }.font(.system(size: 12))
+            Caption(title: t("Пам’ять", "Memory")) { Text(Format.size(size)).foregroundStyle(Theme.quiet) }.font(.system(size: 12))
             GeometryReader { space in
                 HStack(spacing: 2) {
                     ForEach(parts, id: \.name) { $0.color.frame(width: max(0, space.size.width * $0.bytes / size - 2)) }
@@ -152,7 +152,7 @@ private struct MemoryStrip: View {
                         Text("\(part.name) \(Format.number(Format.gigabytes(part.bytes), digits: 1))")
                     }
                     .fixedSize()
-                    if part.name != "кеш" { Spacer(minLength: 2) }
+                    if part.name != t("кеш", "cache") { Spacer(minLength: 2) }
                 }
             }
             .font(.system(size: 10.5)).foregroundStyle(Theme.quiet).padding(.top, 1)
@@ -177,8 +177,8 @@ private struct Spill: View {
                 .modifier(Glide(value: swap))
             }
             .frame(height: 26).background(Theme.faint).clipShape(.rect(cornerRadius: 6))
-            Caption(title: "Диск") {
-                Text(isDry ? "пам’ять уся на чипі" : "\(Format.size(swap)) пам’яті не вмістилося").foregroundStyle(isDry ? Theme.quiet : Theme.warning)
+            Caption(title: t("Диск", "Disk")) {
+                Text(isDry ? t("пам’ять уся на чипі", "all the memory is on the chip") : t("\(Format.size(swap)) пам’яті не вмістилося", "\(Format.size(swap)) of memory did not fit")).foregroundStyle(isDry ? Theme.quiet : Theme.warning)
             }
             .font(.system(size: 12))
         }

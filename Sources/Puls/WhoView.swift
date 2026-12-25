@@ -10,7 +10,7 @@ struct WhoView: View {
         var use: Use
 
         var owner: Owner? { if case .owner(let owner) = id { owner } else { nil } }
-        @MainActor var name: String { owner?.name ?? "Решта програм" }
+        @MainActor var name: String { owner?.name ?? t("Решта програм", "Other programs") }
     }
 
     @ObservedObject var store: Store
@@ -22,7 +22,7 @@ struct WhoView: View {
         let culprit = history.culprit.map(Part.Kind.owner), asked = history.last.asked
         VStack(alignment: .leading, spacing: 0) {
             VerdictView(history: history).padding(.bottom, 14)
-            Caption(title: "Процесор") { Text(Format.percent(history.busy)).foregroundStyle(Theme.quiet) }.padding(.bottom, 4)
+            Caption(title: t("Процесор", "CPU")) { Text(Format.percent(history.busy)).foregroundStyle(Theme.quiet) }.padding(.bottom, 4)
             ShareBar(parts: parts, value: \.cpu, scale: 1, culprit: culprit, pointed: pointed).padding(.bottom, 11)
             MemoryBar(history: history, asked: asked, parts: parts, culprit: culprit, pointed: pointed).padding(.bottom, 9)
             table(parts, culprit).padding(.horizontal, -8)
@@ -45,8 +45,8 @@ struct WhoView: View {
         VStack(spacing: 0) {
             HStack(spacing: 9) {
                 Spacer()
-                Text("процесор").frame(width: 56, alignment: .trailing)
-                Text("пам’ять").frame(width: 66, alignment: .trailing)
+                Text(t("процесор", "CPU")).frame(width: 56, alignment: .trailing)
+                Text(t("пам’ять", "memory")).frame(width: 66, alignment: .trailing)
             }
             .font(.system(size: 11)).foregroundStyle(Theme.quiet).padding(.horizontal, 8).padding(.bottom, 2).accessibilityHidden(true)
             ForEach(parts) { part in
@@ -80,22 +80,22 @@ private struct VerdictView: View {
 
     private var title: String {
         switch history.verdict {
-        case .calm: "Усе спокійно"
-        case .memory: "Пам’яті бракує"
-        case .processor: "Процесор зайнятий повністю"
-        case .both: "Mac перевантажений"
+        case .calm: t("Усе спокійно", "All calm")
+        case .memory: t("Пам’яті бракує", "Short of memory")
+        case .processor: t("Процесор зайнятий повністю", "The CPU is fully busy")
+        case .both: t("Mac перевантажений", "The Mac is overloaded")
         }
     }
 
     private var text: String {
         let has = history.machine.memory, asked = history.last.asked
         switch history.verdict {
-        case .calm: return "Процесор зайнятий на \(Format.percent(history.busy)), пам’яті вистачає."
-        case .processor: return "Найбільше бере \(history.culprit?.name ?? "macOS")."
+        case .calm: return t("Процесор зайнятий на \(Format.percent(history.busy)), пам’яті вистачає.", "The CPU is \(Format.percent(history.busy)) busy, and there is enough memory.")
+        case .processor: return t("Найбільше бере \(history.culprit?.name ?? "macOS").", "\(history.culprit?.name ?? "macOS") takes the most.")
         case .memory, .both:
             // macOS can run short even when the sum fits: its own files and the graphics also need a place.
-            guard asked > has else { return "macOS стискає пам’ять і виносить її на диск, тому Mac гальмує." }
-            return "Програми просять \(Format.size(asked)), а є \(Format.number(Format.gigabytes(has))). Решту macOS стискає й виносить на диск, тому Mac гальмує."
+            guard asked > has else { return t("macOS стискає пам’ять і виносить її на диск, тому Mac гальмує.", "macOS compresses memory and moves it to the disk, so the Mac is slow.") }
+            return t("Програми просять \(Format.size(asked)), а є \(Format.number(Format.gigabytes(has))). Решту macOS стискає й виносить на диск, тому Mac гальмує.", "Programs ask for \(Format.size(asked)), but the Mac has \(Format.number(Format.gigabytes(has))). macOS compresses the rest and moves it to the disk, so the Mac is slow.")
         }
     }
 }
@@ -157,8 +157,8 @@ private struct MemoryBar: View {
         let has = history.machine.memory, swap = history.last.memory.swap
         let scale = max(has, asked), isOver = asked > has, edge = has / scale
         VStack(alignment: .leading, spacing: 3) {
-            Caption(title: "Пам’ять") {
-                Text(isOver ? "просять \(Format.size(asked))" : "\(Format.size(asked)) з \(Format.number(Format.gigabytes(has)))").foregroundStyle(Theme.quiet)
+            Caption(title: t("Пам’ять", "Memory")) {
+                Text(isOver ? t("просять \(Format.size(asked))", "\(Format.size(asked)) asked for") : t("\(Format.size(asked)) з \(Format.number(Format.gigabytes(has)))", "\(Format.size(asked)) of \(Format.number(Format.gigabytes(has)))")).foregroundStyle(Theme.quiet)
             }
             ShareBar(parts: parts, value: \.memory, scale: scale, culprit: culprit, pointed: pointed)
                 .overlay {
@@ -170,8 +170,8 @@ private struct MemoryBar: View {
                 }
             if isOver {
                 HStack(spacing: 4) {
-                    Text("є \(Format.size(has)),").foregroundStyle(Theme.quiet)
-                    Text(swap > 50_000_000 ? "\(Format.size(swap)) на диску" : "решту стиснуто").foregroundStyle(Theme.warning)
+                    Text(t("є \(Format.size(has)),", "\(Format.size(has)) in the Mac,")).foregroundStyle(Theme.quiet)
+                    Text(swap > 50_000_000 ? t("\(Format.size(swap)) на диску", "\(Format.size(swap)) on the disk") : t("решту стиснуто", "the rest compressed")).foregroundStyle(Theme.warning)
                 }
                 .font(.system(size: 11)).frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -205,8 +205,8 @@ private struct PartRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain).focusEffectDisabled()
-            .accessibilityLabel("\(part.name): процесор \(Format.percent(part.use.cpu)), пам’ять \(Format.size(part.use.memory))")
-            .accessibilityHint(isOpen ? "Згорнути" : "Показати, з чого складається")
+            .accessibilityLabel(t("\(part.name): процесор \(Format.percent(part.use.cpu)), пам’ять \(Format.size(part.use.memory))", "\(part.name): CPU \(Format.percent(part.use.cpu)), memory \(Format.size(part.use.memory))"))
+            .accessibilityHint(isOpen ? t("Згорнути", "Collapse") : t("Показати, з чого складається", "Show what it consists of"))
             if isOpen { details.font(.system(size: 12)).padding(.leading, 37).padding(.trailing, 8).padding(.bottom, 8).padding(.top, 1) }
         }
         .background(isPointed || isOpen ? Theme.faint : .clear, in: .rect(cornerRadius: 8))
@@ -219,33 +219,33 @@ private struct PartRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(about).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 if let owner = part.owner, !store.running(owner).isEmpty || store.isDemo && owner != .macOS {
-                    Button("Завершити…") { quitting = .asked }.controlSize(.small)
+                    Button(t("Завершити…", "Quit…")) { quitting = .asked }.controlSize(.small)
                 }
             }
         case .asked:
             // Asked here and not in an alert: an alert would close the panel.
             VStack(alignment: .leading, spacing: 6) {
-                Text("Завершити «\(part.name)»? Якщо є незбережене, програма спитає про нього сама.").fixedSize(horizontal: false, vertical: true)
+                Text(t("Завершити «\(part.name)»? Якщо є незбережене, програма спитає про нього сама.", "Quit “\(part.name)”? If there is unsaved work, the app itself will ask about it.")).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Завершити", role: .destructive) {
+                    Button(t("Завершити", "Quit"), role: .destructive) {
                         part.owner.map(store.quit)
                         quitting = .sent
                     }
-                    Button("Скасувати") { quitting = .no }
+                    Button(t("Скасувати", "Cancel")) { quitting = .no }
                 }
                 .controlSize(.small)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .sent:
-            Text("Попросив завершитися. Якщо рядок не зникає, програма чекає на вашу відповідь.")
+            Text(t("Попросив завершитися. Якщо рядок не зникає, програма чекає на вашу відповідь.", "Asked it to quit. If the row stays, the app is waiting for your answer."))
                 .foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var about: String {
         let count = Format.processes(part.use.count)
-        if part.owner == .macOS { return "\(count) системи, саме ядро й те, що вже встигло закритися. Коли пам’яті бракує, ядро стискає її й переносить на диск." }
-        return count + (part.use.busiest.isEmpty ? "" : ", найбільше \(part.use.busiest.joined(separator: " і "))")
+        if part.owner == .macOS { return t("\(count) системи, саме ядро й те, що вже встигло закритися. Коли пам’яті бракує, ядро стискає її й переносить на диск.", "\(count) of the system, the kernel itself and whatever has already quit. When memory is short, the kernel compresses it and moves it to the disk.") }
+        return count + (part.use.busiest.isEmpty ? "" : t(", найбільше \(part.use.busiest.joined(separator: " і "))", ", the busiest: \(part.use.busiest.joined(separator: " and "))"))
     }
 }
 
@@ -271,8 +271,8 @@ private struct Vitals: View {
     }
 
     private var items: [(title: String, value: String)] {
-        [("графіка", second.gpu.map(Format.percent)), ("диск", Format.speed(second.read + second.written)), ("мережа", Format.speed(second.received + second.sent)),
-         ("чип", second.temperature.map { Format.number($0) + "\u{00A0}°C" }), ("живлення", second.watts.map { Format.number($0) + "\u{00A0}Вт" })]
+        [(t("графіка", "graphics"), second.gpu.map(Format.percent)), (t("диск", "disk"), Format.speed(second.read + second.written)), (t("мережа", "network"), Format.speed(second.received + second.sent)),
+         (t("чип", "chip"), second.temperature.map { Format.number($0) + "\u{00A0}°C" }), (t("живлення", "power"), second.watts.map { Format.number($0) + t("\u{00A0}Вт", "\u{00A0}W") })]
             .compactMap { item in item.1.map { (item.0, $0) } }
     }
 }

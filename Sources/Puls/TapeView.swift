@@ -16,15 +16,15 @@ struct TapeView: View {
         VStack(alignment: .leading, spacing: 9) {
             Text(when).foregroundStyle(Theme.quiet).lineLimit(1)
             VStack(alignment: .leading, spacing: 9) {
-                lane("Процесор", note: kinds(second, machine), value: Format.percent(second.busy)) { Curve(values: seconds.map(\.busy)) }
+                lane(t("Процесор", "CPU"), note: kinds(second, machine), value: Format.percent(second.busy)) { Curve(values: seconds.map(\.busy)) }
                 if let gpu = second.gpu {
-                    lane("Графіка", value: Format.percent(gpu)) { Curve(values: seconds.map { $0.gpu ?? 0 }) }
+                    lane(t("Графіка", "Graphics"), value: Format.percent(gpu)) { Curve(values: seconds.map { $0.gpu ?? 0 }) }
                 }
                 memory(second, machine)
-                flow("Диск", ("читання", second.read, seconds.map(\.read)), ("запис", second.written, seconds.map(\.written)))
-                flow("Мережа", ("отримано", second.received, seconds.map(\.received)), ("надіслано", second.sent, seconds.map(\.sent)))
+                flow(t("Диск", "Disk"), (t("читання", "read"), second.read, seconds.map(\.read)), (t("запис", "written"), second.written, seconds.map(\.written)))
+                flow(t("Мережа", "Network"), (t("отримано", "received"), second.received, seconds.map(\.received)), (t("надіслано", "sent"), second.sent, seconds.map(\.sent)))
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Хто вантажив найбільше").fontWeight(.semibold)
+                    Text(t("Хто вантажив найбільше", "Who was the busiest")).fontWeight(.semibold)
                     Ribbon(runs: history.runs)
                 }
             }
@@ -39,9 +39,9 @@ struct TapeView: View {
             .focusable().focused($isFocused).focusEffectDisabled()
             .onKeyPress(.leftArrow) { seek(back + 1); return .handled }
             .onKeyPress(.rightArrow) { seek(back - 1); return .handled }
-            .accessibilityElement(children: .contain).accessibilityLabel("Остання хвилина")
+            .accessibilityElement(children: .contain).accessibilityLabel(t("Остання хвилина", "The last minute"))
             HStack {
-                Text("хвилину тому"); Spacer(); Text("30 с"); Spacer(); Text("зараз")
+                Text(t("хвилину тому", "a minute ago")); Spacer(); Text(t("30 с", "30 s")); Spacer(); Text(t("зараз", "now"))
             }
             .font(.system(size: 11)).foregroundStyle(Theme.quiet).padding(.top, -5).accessibilityHidden(true)
         }
@@ -53,19 +53,19 @@ struct TapeView: View {
     private func seek(_ seconds: Int) { back = min(max(0, seconds), max(0, self.seconds.count - 1)) }
 
     private var when: String {
-        back == 0 ? "Остання хвилина" : "\(back) с тому, найбільше: \(History.leader(of: shown).name)"
+        back == 0 ? t("Остання хвилина", "The last minute") : t("\(back) с тому, найбільше: \(History.leader(of: shown).name)", "\(back) s ago, the busiest: \(History.leader(of: shown).name)")
     }
 
     private func kinds(_ second: Second, _ machine: Machine) -> Text? {
         guard !machine.efficient.isEmpty, second.cores.count == machine.fast.count + machine.efficient.count else { return nil }
         func average(_ cores: [Int]) -> String { Format.percent(cores.reduce(0) { $0 + second.cores[$1].total } / Double(max(1, cores.count))) }
-        return Text("швидкі ядра \(average(machine.fast)), ощадні \(average(machine.efficient))")
+        return Text(t("швидкі ядра \(average(machine.fast)), ощадні \(average(machine.efficient))", "performance \(average(machine.fast)), efficiency \(average(machine.efficient))"))
     }
 
     private func memory(_ second: Second, _ machine: Machine) -> some View {
         let asked = seconds.map(\.asked), top = max(machine.memory, asked.max() ?? 0) * 1.02, isShort = second.memory.isShort
-        let note = if isShort { Text(second.memory.swap > 50_000_000 ? "бракує, \(Format.size(second.memory.swap)) на диску" : "бракує").foregroundStyle(Theme.warning) } else { Text("вистачає") }
-        return lane("Пам’ять", note: note, value: "\(Format.number(Format.gigabytes(second.asked))) з \(Format.size(machine.memory))") {
+        let note = if isShort { Text(second.memory.swap > 50_000_000 ? t("бракує, \(Format.size(second.memory.swap)) на диску", "short, \(Format.size(second.memory.swap)) on the disk") : t("бракує", "short")).foregroundStyle(Theme.warning) } else { Text(t("вистачає", "enough")) }
+        return lane(t("Пам’ять", "Memory"), note: note, value: t("\(Format.number(Format.gigabytes(second.asked))) з \(Format.size(machine.memory))", "\(Format.number(Format.gigabytes(second.asked))) of \(Format.size(machine.memory))")) {
             Curve(values: asked.map { $0 / top }, color: isShort ? Theme.warningFill : Theme.accent)
         }
     }
@@ -156,7 +156,7 @@ private struct Ribbon: View {
                     .padding(.horizontal, min(4, max(0, (width - 16) / 2)))
                     .frame(width: width, height: 24, alignment: .leading)
                     .background(Theme.faint).clipShape(.rect(cornerRadius: 6))
-                    .accessibilityElement(children: .ignore).accessibilityLabel("\(run.owner.name), \(run.seconds) с")
+                    .accessibilityElement(children: .ignore).accessibilityLabel(t("\(run.owner.name), \(run.seconds) с", "\(run.owner.name), \(run.seconds) s"))
                 }
             }
         }

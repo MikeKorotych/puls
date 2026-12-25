@@ -1,3 +1,4 @@
+import PulsCore
 import SwiftUI
 
 struct PulsApp: App {
@@ -5,20 +6,20 @@ struct PulsApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PanelView(store: store)
+            PanelView(store: store).id(store.language)
         } label: {
             MenuBarLabel(store: store)
         }
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(store: store).modifier(InTheDock()).preferredColorScheme(Self.scheme)
+            SettingsView(store: store).id(store.language).modifier(InTheDock()).preferredColorScheme(Self.scheme)
         }
 
         // SwiftUI cannot open the panel of the menu bar item, so this is the same one in a window, for screenshots:
         // `--panel [--demo [calm|work|peak]] [--still] [--light]`.
-        Window("Пульс", id: "panel") {
-            PanelView(store: store).modifier(InTheDock()).preferredColorScheme(Self.scheme)
+        Window(t("Пульс", "Puls"), id: "panel") {
+            PanelView(store: store).id(store.language).modifier(InTheDock()).preferredColorScheme(Self.scheme)
         }
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
@@ -35,7 +36,7 @@ private struct MenuBarLabel: View {
 
     var body: some View {
         Image(nsImage: store.barImage)
-            .accessibilityLabel(store.barImage.accessibilityDescription ?? "Пульс")
+            .accessibilityLabel(store.barImage.accessibilityDescription ?? t("Пульс", "Puls"))
             .onAppear {
                 if CommandLine.arguments.contains("--panel") { openWindow(id: "panel") }
                 if CommandLine.arguments.contains("--settings") { openSettings() }

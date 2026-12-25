@@ -10,9 +10,9 @@ enum Look: String, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .who: "Хто"
-        case .tape: "Стрічка"
-        case .chip: "Чип"
+        case .who: t("Хто", "Who")
+        case .tape: t("Стрічка", "Timeline")
+        case .chip: t("Чип", "Chip")
         }
     }
 }
@@ -29,6 +29,13 @@ final class Store: ObservableObject {
     @Published var barStyle: BarStyle {
         didSet {
             defaults.set(barStyle.rawValue, forKey: "barStyle")
+            drawBar()
+        }
+    }
+    /// `nil` follows the Mac.
+    @Published var language = Language.choice {
+        didSet {
+            Language.choice = language
             drawBar()
         }
     }

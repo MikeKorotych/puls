@@ -10,7 +10,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 13) {
             PanelHeader(store: store)
             if store.history.seconds.isEmpty {
-                ProgressView("Рахую першу секунду…").controlSize(.small).frame(maxWidth: .infinity, minHeight: 180)
+                ProgressView(t("Рахую першу секунду…", "Counting the first second…")).controlSize(.small).frame(maxWidth: .infinity, minHeight: 180)
             } else {
                 switch store.look {
                 case .who: WhoView(store: store)
@@ -34,31 +34,31 @@ private struct PanelHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Picker("Вигляд", selection: $store.look) {
+            Picker(t("Вигляд", "View"), selection: $store.look) {
                 ForEach(Look.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().buttonSizing(.flexible)
             Button { openURL(Project.url) } label: {
                 Image(systemName: "gearshape").hidden().overlay { Image(nsImage: Project.mark).resizable().scaledToFit() }
             }
-            .buttonStyle(.glass).buttonBorderShape(.circle).help("Код на GitHub. Сподобалося – поставте зірочку")
-            .accessibilityElement(children: .ignore).accessibilityLabel("Пульс на GitHub").accessibilityAddTraits(.isButton)
+            .buttonStyle(.glass).buttonBorderShape(.circle).help(t("Код на GitHub. Сподобалося – поставте зірочку", "Code on GitHub. If you like the app, leave a star"))
+            .accessibilityElement(children: .ignore).accessibilityLabel(t("Пульс на GitHub", "Puls on GitHub")).accessibilityAddTraits(.isButton)
             .accessibilityAction { openURL(Project.url) }
-            Menu("Меню", systemImage: "gearshape") { menu }
+            Menu(t("Меню", "Menu"), systemImage: "gearshape") { menu }
                 .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).buttonBorderShape(.circle).menuIndicator(.hidden).fixedSize()
                 // A menu with only a picture for a label is missing from the accessibility tree.
-                .accessibilityRepresentation { Menu("Меню") { menu } }
+                .accessibilityRepresentation { Menu(t("Меню", "Menu")) { menu } }
         }
         .focusEffectDisabled()
     }
 
     @ViewBuilder private var menu: some View {
-        Button("Налаштування…") { openSettings() }.keyboardShortcut(",")
-        Button("Відкрити «Моніторинг системи»") {
+        Button(t("Налаштування…", "Settings…")) { openSettings() }.keyboardShortcut(",")
+        Button(t("Відкрити «Моніторинг системи»", "Open Activity Monitor")) {
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") { NSWorkspace.shared.open(url) }
         }
         Divider()
-        Button("Вийти") { NSApp.terminate(nil) }
+        Button(t("Вийти", "Quit")) { NSApp.terminate(nil) }
     }
 }
 

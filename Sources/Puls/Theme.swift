@@ -47,8 +47,8 @@ extension Owner {
 
     @MainActor var name: String {
         switch self {
-        case .macOS: return "macOS і ядро"
-        case .simulators: return "Симулятори iOS"
+        case .macOS: return t("macOS і ядро", "macOS and the kernel")
+        case .simulators: return t("Симулятори iOS", "iOS simulators")
         case .tool(let name): return name
         case .app(let path):
             if let name = Self.names[self] { return name }
