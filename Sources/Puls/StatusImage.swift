@@ -3,14 +3,15 @@ import PulsCore
 
 /// What the menu bar shows.
 enum BarStyle: String, CaseIterable, Identifiable {
-    case numbers, cores, line, level
+    case row, numbers, cores, line, level
 
     var id: Self { self }
     var title: String {
         switch self {
-        case .numbers: t("Процесор і пам’ять числами", "CPU and memory in numbers")
-        case .cores: t("Ядра й пам’ять", "Cores and memory")
-        case .line: t("Крива за 40 секунд", "Curve of the last 40 seconds")
+        case .row: t("Числа в ряд", "Numbers in a row")
+        case .numbers: t("Числа одне над одним", "Numbers stacked")
+        case .cores: t("Ядра й пам’ять", "Cores, memory")
+        case .line: t("Крива за 40 с", "Curve, 40 s")
         case .level: t("Лише рівень", "Only the level")
         }
     }
@@ -23,13 +24,32 @@ enum StatusImage {
     /// Drawn again only when something in it has changed.
     private static var ready: [BarStyle: (key: [Int], image: NSImage)] = [:]
 
+    /// With a new version to install, a dot stands after the picture.
+    static func marked(_ image: NSImage, hasNews: Bool) -> NSImage {
+        guard hasNews else { return image }
+        if let last, last.of === image { return last.image }
+        let dot: CGFloat = 5, size = image.size, isTemplate = image.isTemplate
+        let news = NSImage(size: NSSize(width: size.width + 3 + dot, height: size.height), flipped: true) { _ in
+            image.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            (isTemplate ? NSColor.black : Theme.amber).setFill()
+            NSBezierPath(ovalIn: NSRect(x: size.width + 3, y: 2, width: dot, height: dot)).fill()
+            return true
+        }
+        news.isTemplate = isTemplate
+        news.accessibilityDescription = [image.accessibilityDescription, t("є нова версія", "a new version is out")].compactMap { $0 }.joined(separator: "; ")
+        last = (image, news)
+        return news
+    }
+
+    private static var last: (of: NSImage, image: NSImage)?
+
     static func make(_ history: History, style: BarStyle) -> NSImage {
         let isBad = history.verdict != .calm, busy = history.busy, last = history.last
         let memory = last.asked / max(1, history.machine.memory)
         // Whole pixels and whole percents: anything finer is not seen.
         let key: [Int] = [isBad ? 1 : 0, Language.current == .ukrainian ? 1 : 0] + {
             switch style {
-            case .numbers: [percent(busy), percent(memory)]
+            case .row, .numbers: [percent(busy), percent(memory)]
             case .cores: last.cores.map { Int(($0.total * 22).rounded()) } + [Int((min(1, memory) * 60).rounded())]
             case .line: history.seconds.suffix(40).map { Int(($0.busy * 26).rounded()) }
             case .level: [Int((busy * 16).rounded())]
@@ -38,6 +58,7 @@ enum StatusImage {
         if let ready = ready[style], ready.key == key { return ready.image }
         let ink = isBad ? Theme.amber : .black
         let image = switch style {
+        case .row: row(percent(busy), percent(memory), ink)
         case .numbers: numbers(percent(busy), percent(memory), ink)
         case .cores: cores(history, min(1, memory), ink)
         case .line: line(history.seconds.suffix(40).map(\.busy), ink)
@@ -75,13 +96,43 @@ enum StatusImage {
         let width = 13 + ceil(NSAttributedString(string: "100", attributes: [.font: font]).size().width)
         return picture(width) {
             ink.set()
-            frame(1.6, 3, 6, 6, 1.4, 1.3)
-            for y in [5.0, 7.0] { fill(0, y - 0.45, 1.2, 0.9); fill(8, y - 0.45, 1.2, 0.9) }
-            frame(0.7, 13.6, 8, 4.4, 1, 1.3)
-            for x in [2.1, 4.3, 6.5] { fill(x, 18.7, 0.9, 1.2) }
+            chip(0, 1.4, 1)
+            module(0, 12.95, 1)
             let shift = (11 - text(0).size().height) / 2
             text(busy).draw(at: NSPoint(x: 13, y: 0.5 + shift))
             text(memory).draw(at: NSPoint(x: 13, y: 10.8 + shift))
+        }
+    }
+
+    /// The sign of the processor, 9.2 wide and high, and of the memory, 9.4 by 7.
+    private static func chip(_ x: CGFloat, _ y: CGFloat, _ scale: CGFloat) {
+        frame(x + 1.6 * scale, y + 1.6 * scale, 6 * scale, 6 * scale, 1.4 * scale, 1.3)
+        for at in [3.15, 5.15] {
+            fill(x, y + at * scale, 1.2 * scale, 0.9 * scale)
+            fill(x + 8 * scale, y + at * scale, 1.2 * scale, 0.9 * scale)
+        }
+    }
+
+    private static func module(_ x: CGFloat, _ y: CGFloat, _ scale: CGFloat) {
+        frame(x + 0.7 * scale, y + 0.65 * scale, 8 * scale, 4.4 * scale, scale, 1.3)
+        for at in [2.1, 4.3, 6.5] { fill(x + at * scale, y + 5.75 * scale, 0.9 * scale, 1.2 * scale) }
+    }
+
+    /// Both numbers on one line, as large as the clock.
+    private static func row(_ busy: Int, _ memory: Int, _ ink: NSColor) -> NSImage {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
+        func text(_ value: Int) -> NSAttributedString { NSAttributedString(string: "\(value)", attributes: [.font: font, .foregroundColor: ink]) }
+        let scale: CGFloat = 1.25, sign: CGFloat = 12, gap: CGFloat = 3.5, between: CGFloat = 8
+        // The processor jumps all the time, and 9 → 10 must not push the neighbours; past 99 it takes the room it needs.
+        let first = ceil(text(max(10, busy)).size().width), second = ceil(text(max(10, memory)).size().width)
+        return picture(sign + gap + first + between + sign + gap + second) {
+            ink.set()
+            let middle = height / 2, top = (height - text(0).size().height) / 2, start = sign + gap + first + between
+            chip(0, middle - 4.6 * scale, scale)
+            text(busy).draw(at: NSPoint(x: sign + gap + first - text(busy).size().width, y: top))
+            ink.set()
+            module(start, middle - 3.4 * scale, scale)
+            text(memory).draw(at: NSPoint(x: start + sign + gap, y: top))
         }
     }
 

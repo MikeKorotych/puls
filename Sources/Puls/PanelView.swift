@@ -7,22 +7,31 @@ struct PanelView: View {
     @ObservedObject var store: Store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        // No spacing here: the card of an update brings its own, and it has to fold together with it.
+        VStack(alignment: .leading, spacing: 0) {
             PanelHeader(store: store)
-            if store.history.seconds.isEmpty {
-                ProgressView(t("Рахую першу секунду…", "Counting the first second…")).controlSize(.small).frame(maxWidth: .infinity, minHeight: 180)
-            } else {
-                switch store.look {
-                case .who: WhoView(store: store)
-                case .tape: TapeView(history: store.history)
-                case .chip: ChipView(history: store.history, leaders: store.leaders)
+            UpdateCard(updater: store.updater)
+            Group {
+                if store.history.seconds.isEmpty {
+                    ProgressView(t("Рахую першу секунду…", "Counting the first second…")).controlSize(.small).frame(maxWidth: .infinity, minHeight: 180)
+                } else {
+                    switch store.look {
+                    case .who: WhoView(store: store, hand: store.hand)
+                    case .tape: TapeView(history: store.history)
+                    case .chip: ChipView(history: store.history, leaders: store.leaders)
+                    }
                 }
             }
+            .padding(.top, 13)
         }
         .font(.system(size: 13)).monospacedDigit()
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(width: Self.width)
-        .onAppear { store.appeared() }
+        .onAppear {
+            store.appeared()
+            // Whoever opens the panel sees a new version now and not within the hour.
+            store.updater.lookIfDue(after: 60)
+        }
         .onDisappear { store.disappeared() }
     }
 }
@@ -34,10 +43,8 @@ private struct PanelHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Picker(t("Вигляд", "View"), selection: $store.look) {
-                ForEach(Look.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().buttonSizing(.flexible)
+            Segments(t("Вигляд", "View"), selection: $store.look, of: Look.allCases) { $0.title }
+            Spacer(minLength: 0)
             Button { openURL(Project.url) } label: {
                 Image(systemName: "gearshape").hidden().overlay { Image(nsImage: Project.mark).resizable().scaledToFit() }
             }

@@ -30,6 +30,13 @@ public enum Format {
         return "\(number(Double(count)))\u{00A0}\(word)"
     }
 
+    /// "3 min", "2 h 10 min", "1 d 4 h", or only the first part.
+    public static func duration(_ seconds: TimeInterval, parts count: Int = 2) -> String {
+        let minutes = max(1, Int(seconds / 60)), hours = minutes / 60, days = hours / 24
+        let parts = days > 0 ? [(days, t("д", "d")), (hours % 24, t("год", "h"))] : hours > 0 ? [(hours, t("год", "h")), (minutes % 60, t("хв", "min"))] : [(minutes, t("хв", "min"))]
+        return parts.filter { $0.0 > 0 }.prefix(count).map { "\(number(Double($0.0)))\u{00A0}\($0.1)" }.joined(separator: " ")
+    }
+
     /// "Google Chrome Helper (Renderer)" says no more than "Google Chrome".
     public static func processName(_ name: String) -> String {
         let short = name.replacing(#/ Helper.*| \(.*\)/#, with: "")

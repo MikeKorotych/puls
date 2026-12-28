@@ -33,18 +33,48 @@ public struct History: Equatable, Sendable {
 
     public var busy: Double { recent.isEmpty ? 0 : recent.reduce(0) { $0 + $1.busy } / Double(recent.count) }
 
+    private func share(_ owner: Owner) -> Double { recent.reduce(0) { $0 + ($1.use(of: owner)?.cpu ?? 0) } / Double(max(1, recent.count)) }
+
+    /// How busy the Mac is without the apps that have just been thrown out: the last seconds still count them.
+    public func busy(without gone: Set<Owner>) -> Double { max(0, busy - Self.whole(gone).reduce(0) { $0 + share($1) }) }
+
+    /// Whoever takes all the simulators takes each of them.
+    private static func whole(_ gone: Set<Owner>) -> Set<Owner> {
+        gone.contains(.simulators) ? gone.filter { if case .simulator = $0 { false } else { true } } : gone
+    }
+
+    public func asked(without gone: Set<Owner>) -> Double { max(0, last.asked - Self.whole(gone).reduce(0) { $0 + (last.use(of: $1)?.memory ?? 0) }) }
+
     /// Processor averaged over the span, everything else as it is now.
-    public var uses: [Owner: Use] {
-        var uses = last.apps
-        for owner in uses.keys { uses[owner]!.cpu = recent.reduce(0) { $0 + ($1.apps[owner]?.cpu ?? 0) } / Double(max(1, recent.count)) }
+    public var uses: [Owner: Use] { uses(without: []) }
+
+    public func uses(without gone: Set<Owner>) -> [Owner: Use] {
+        var uses = last.apps.filter { !gone.contains($0.key) }
+        for owner in uses.keys { uses[owner]!.cpu = share(owner) }
+        if var all = uses[.simulators] {
+            for case .simulator(let id) in gone {
+                let one = last.simulators[id] ?? Use()
+                all.cpu = max(0, all.cpu - share(.simulator(id: id)))
+                all.memory = max(0, all.memory - one.memory)
+                all.count = max(0, all.count - one.count)
+            }
+            uses[.simulators] = all
+        }
         // What no process of the user answers for: the kernel, the services of macOS and what has quit in the meantime.
-        uses[.macOS, default: Use()].cpu += max(0, busy - uses.values.reduce(0) { $0 + $1.cpu })
+        uses[.macOS, default: Use()].cpu += max(0, busy(without: gone) - uses.values.reduce(0) { $0 + $1.cpu })
         return uses
     }
 
+    /// What one simulator takes, `nil` when it is off.
+    public func use(ofSimulator id: String) -> Use? {
+        guard var use = last.simulators[id] else { return nil }
+        use.cpu = share(.simulator(id: id))
+        return use
+    }
+
     /// The apps that take the most of the processor and the memory together.
-    public func leaders(_ count: Int) -> [Owner] {
-        let uses = uses
+    public func leaders(_ count: Int, without gone: Set<Owner> = []) -> [Owner] {
+        let uses = uses(without: gone)
         func weight(_ use: Use) -> Double { use.memory / max(1, machine.memory) + use.cpu }
         return uses.filter { $0.key != .macOS }.sorted { (weight($0.value), "\($0.key)") > (weight($1.value), "\($1.key)") }.prefix(count).map(\.key)
     }

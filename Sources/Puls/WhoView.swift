@@ -11,23 +11,35 @@ struct WhoView: View {
 
         var owner: Owner? { if case .owner(let owner) = id { owner } else { nil } }
         @MainActor var name: String { owner?.name ?? t("Решта програм", "Other programs") }
+        /// Services that the system itself runs do not listen to the user.
+        var canQuit: Bool { owner != nil && owner != .macOS && !use.isForeign }
     }
 
     @ObservedObject var store: Store
+    @ObservedObject var hand: Hand
     @State private var pointed: Part.Kind?
     @State private var opened: Part.Kind?
 
     var body: some View {
-        let history = store.history, uses = history.uses, parts = parts(uses)
-        let culprit = history.culprit.map(Part.Kind.owner), asked = history.last.asked
+        let history = store.history, parts = parts(history.uses(without: store.leaving))
+        let culprit = history.culprit.map(Part.Kind.owner)
+        // Over the edge an app is already out of the bars: this is how the Mac will be without it.
+        let away = hand.load.flatMap { $0.isOut ? $0.part.owner : nil }
+        let gone = away.map { store.leaving.union([$0]) } ?? store.leaving, stay = away == nil ? parts : self.parts(history.uses(without: gone))
+        let busy = history.busy(without: gone), asked = history.asked(without: gone)
         VStack(alignment: .leading, spacing: 0) {
             VerdictView(history: history).padding(.bottom, 14)
-            Caption(title: t("Процесор", "CPU")) { Text(Format.percent(history.busy)).foregroundStyle(Theme.quiet) }.padding(.bottom, 4)
-            ShareBar(parts: parts, value: \.cpu, scale: 1, culprit: culprit, pointed: pointed).padding(.bottom, 11)
-            MemoryBar(history: history, asked: asked, parts: parts, culprit: culprit, pointed: pointed).padding(.bottom, 9)
+            Caption(title: t("Процесор", "CPU")) { Text(Format.percent(busy)).foregroundStyle(Theme.quiet) }.padding(.bottom, 4)
+            ShareBar(parts: stay, value: \.cpu, scale: 1, culprit: culprit, hand: hand, pointed: $pointed)
+                .onHover { store.isPointed = $0 }.padding(.bottom, 11)
+            MemoryBar(history: history, asked: asked, parts: stay, culprit: culprit, hand: hand, pointed: $pointed)
+                .onHover { store.isPointed = $0 }.padding(.bottom, 9)
             table(parts, culprit).padding(.horizontal, -8)
+            Unfold(store.farewell, gap: 8) { note in FarewellNote(farewell: note) { store.show(note.owner) } }
             Vitals(second: history.last)
         }
+        .coordinateSpace(.named(Hand.space))
+        .onDisappear { hand.cancel() }
     }
 
     private func parts(_ uses: [Owner: Use]) -> [Part] {
@@ -50,7 +62,7 @@ struct WhoView: View {
             }
             .font(.system(size: 11)).foregroundStyle(Theme.quiet).padding(.horizontal, 8).padding(.bottom, 2).accessibilityHidden(true)
             ForEach(parts) { part in
-                PartRow(store: store, part: part, isCulprit: part.id == culprit, isPointed: pointed == part.id, isOpen: opened == part.id) {
+                PartRow(store: store, hand: hand, part: part, isCulprit: part.id == culprit, isPointed: pointed == part.id, isOpen: opened == part.id) {
                     opened = opened == part.id ? nil : part.id
                 }
                 .onHover { isOver in
@@ -59,6 +71,62 @@ struct WhoView: View {
             }
         }
         .onHover { store.isPointed = $0 }
+        .modifier(Glide(value: parts.map(\.id)))
+    }
+}
+
+/// What has become of the app that was thrown out.
+private struct FarewellNote: View {
+    let farewell: Store.Farewell
+    let show: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                switch farewell.state {
+                case .asked: ProgressView().controlSize(.mini)
+                case .gone: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                case .stays: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warningFill)
+                }
+            }
+            .frame(width: 16).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                Text(text).foregroundStyle(Theme.quiet).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+            if case .app = farewell.owner, farewell.state != .asked {
+                Button(farewell.state == .gone ? t("Повернути", "Bring back") : t("Показати", "Show"), action: show).buttonStyle(CardButton())
+            }
+        }
+        .font(.system(size: 12)).padding(.horizontal, 10).padding(.vertical, 7)
+        .background(Theme.plate, in: .rect(cornerRadius: 10))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var title: String {
+        let name = t("«\(farewell.owner.name)»", farewell.owner.name), isMany = farewell.owner == .simulators
+        if case .simulator = farewell.owner {
+            return switch farewell.state {
+            case .asked: t("Симулятор \(name) вимикається…", "The simulator with \(name) is shutting down…")
+            case .gone: t("Симулятор \(name) вимкнено", "The simulator with \(name) is off")
+            case .stays: t("Симулятор \(name) ще вимикається", "The simulator with \(name) is still shutting down")
+            }
+        }
+        return switch farewell.state {
+        case .asked: isMany ? t("Симулятори вимикаються…", "The simulators are shutting down…") : t("\(name) закривається…", "\(name) is quitting…")
+        case .gone: isMany ? t("Симулятори вимкнено", "The simulators are off") : t("\(name) закрито", "\(name) has quit")
+        case .stays: isMany ? t("Симулятори ще вимикаються", "The simulators are still shutting down") : t("\(name) ще працює", "\(name) is still open")
+        }
+    }
+
+    private var text: String {
+        let size = Format.size(farewell.memory)
+        return switch farewell.state {
+        case .asked: t("займає \(size)", "it holds \(size)")
+        case .gone: t("звільнилося \(size)", "\(size) freed")
+        case .stays: farewell.owner == .simulators ? t("займають \(size)", "they hold \(size)") : farewell.owner.isSimulated ? t("займає \(size)", "it holds \(size)") : t("можливо, питає про незбережене", "it may be asking about unsaved work")
+        }
     }
 }
 
@@ -106,7 +174,8 @@ private struct ShareBar: View {
     let value: KeyPath<Use, Double>
     let scale: Double
     let culprit: WhoView.Part.Kind?
-    let pointed: WhoView.Part.Kind?
+    @ObservedObject var hand: Hand
+    @Binding var pointed: WhoView.Part.Kind?
     static let height: CGFloat = 34
 
     var body: some View {
@@ -116,7 +185,12 @@ private struct ShareBar: View {
                     let width = max(1, space.size.width * part.use[keyPath: value] / scale - 2)
                     paint(part).frame(width: width)
                         .overlay { if width > 26, let owner = part.owner, owner.icon != nil { OwnerIcon(owner: owner) } }
-                        .opacity(pointed == nil || pointed == part.id ? 1 : 0.32)
+                        .opacity(hand.load?.part.id == part.id ? 0.15 : pointed == nil || pointed == part.id ? 1 : 0.32)
+                        .contentShape(.rect)
+                        .onHover { isOver in
+                            if isOver { pointed = part.id } else if pointed == part.id { pointed = nil }
+                        }
+                        .modifier(Grip(hand: hand, part: part, color: NSColor(color(part))))
                 }
             }
             .frame(width: space.size.width, alignment: .leading)
@@ -127,7 +201,11 @@ private struct ShareBar: View {
     }
 
     @ViewBuilder private func paint(_ part: WhoView.Part) -> some View {
-        if part.id == culprit { Theme.accent } else if part.owner == .macOS { Hatch() } else { part.owner == nil ? Theme.greyest : Theme.greyer }
+        if part.id != culprit && part.owner == .macOS { Hatch() } else { color(part) }
+    }
+
+    private func color(_ part: WhoView.Part) -> Color {
+        part.id == culprit ? Theme.warningFill : part.owner == nil || part.owner == .macOS ? Theme.greyest : Theme.greyer
     }
 }
 
@@ -151,27 +229,33 @@ private struct MemoryBar: View {
     let asked: Double
     let parts: [WhoView.Part]
     let culprit: WhoView.Part.Kind?
-    let pointed: WhoView.Part.Kind?
+    let hand: Hand
+    @Binding var pointed: WhoView.Part.Kind?
 
     var body: some View {
         let has = history.machine.memory, swap = history.last.memory.swap
-        let scale = max(has, asked), isOver = asked > has, edge = has / scale
+        let scale = max(has, asked), isOver = asked > has, edge = has / scale, wasOver = history.last.asked > has
         VStack(alignment: .leading, spacing: 3) {
             Caption(title: t("Пам’ять", "Memory")) {
                 Text(isOver ? t("просять \(Format.size(asked))", "\(Format.size(asked)) asked for") : t("\(Format.size(asked)) з \(Format.number(Format.gigabytes(has)))", "\(Format.size(asked)) of \(Format.number(Format.gigabytes(has)))")).foregroundStyle(Theme.quiet)
             }
-            ShareBar(parts: parts, value: \.memory, scale: scale, culprit: culprit, pointed: pointed)
+            ShareBar(parts: parts, value: \.memory, scale: scale, culprit: culprit, hand: hand, pointed: $pointed)
                 .overlay {
                     if isOver {
                         GeometryReader { space in
-                            Theme.warningFill.frame(width: 2.5).offset(x: space.size.width * edge - 1).modifier(Glide(value: edge))
+                            Theme.tick.frame(width: 2).offset(x: space.size.width * edge - 1).modifier(Glide(value: edge))
                         }
                     }
                 }
-            if isOver {
+            // The line stays while an app is held outside, so that nothing under it moves.
+            if isOver || wasOver {
                 HStack(spacing: 4) {
-                    Text(t("є \(Format.size(has)),", "\(Format.size(has)) in the Mac,")).foregroundStyle(Theme.quiet)
-                    Text(swap > 50_000_000 ? t("\(Format.size(swap)) на диску", "\(Format.size(swap)) on the disk") : t("решту стиснуто", "the rest compressed")).foregroundStyle(Theme.warning)
+                    if isOver {
+                        Text(t("є \(Format.size(has)),", "\(Format.size(has)) in the Mac,")).foregroundStyle(Theme.quiet)
+                        Text(swap > 50_000_000 ? t("\(Format.size(swap)) на диску", "\(Format.size(swap)) on the disk") : t("решту стиснуто", "the rest compressed")).foregroundStyle(Theme.warning)
+                    } else {
+                        Text(t("усе вміщується", "it all fits")).foregroundStyle(Theme.accent)
+                    }
                 }
                 .font(.system(size: 11)).frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -182,69 +266,86 @@ private struct MemoryBar: View {
 
 private struct PartRow: View {
     @ObservedObject var store: Store
+    @ObservedObject var hand: Hand
     let part: WhoView.Part
     let isCulprit: Bool
     let isPointed: Bool
     let isOpen: Bool
     let toggle: () -> Void
 
-    private enum Quitting { case no, asked, sent }
-    @State private var quitting = Quitting.no
+    @State private var isAsking = false
 
     var body: some View {
+        // Thrown out, it goes from the list as faint as it was in the hand.
+        let isTaken = hand.load?.part.id == part.id || part.owner.map(store.leaving.contains) == true
         VStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 9) {
-                    OwnerIcon(owner: part.owner)
-                    Text(part.name).fontWeight(isCulprit ? .semibold : .regular).lineLimit(1).truncationMode(.middle)
+                    OwnerIcon(owner: part.owner).opacity(isTaken ? 0 : 1)
+                    Text(part.name).fontWeight(isCulprit ? .semibold : .regular).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                    if part.owner == .simulators, !isOpen, let idle = store.longestIdle { ForgottenMark(idle: idle) }
                     Spacer(minLength: 0)
                     Text(Format.percent(part.use.cpu)).frame(width: 56, alignment: .trailing)
                     Text(Format.size(part.use.memory)).frame(width: 66, alignment: .trailing)
                 }
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .contentShape(.rect)
+                .contentShape(.rect).opacity(isTaken ? 0.4 : 1)
             }
             .buttonStyle(.plain).focusEffectDisabled()
+            .modifier(Grip(hand: hand, part: part) { CGRect(x: $0.minX + 8, y: $0.midY - 10, width: 20, height: 20) })
             .accessibilityLabel(t("\(part.name): процесор \(Format.percent(part.use.cpu)), пам’ять \(Format.size(part.use.memory))", "\(part.name): CPU \(Format.percent(part.use.cpu)), memory \(Format.size(part.use.memory))"))
             .accessibilityHint(isOpen ? t("Згорнути", "Collapse") : t("Показати, з чого складається", "Show what it consists of"))
-            if isOpen { details.font(.system(size: 12)).padding(.leading, 37).padding(.trailing, 8).padding(.bottom, 8).padding(.top, 1) }
+            Unfold(isOpen ? part.id : nil, gap: 0) { _ in
+                VStack(spacing: 0) {
+                    if part.owner == .simulators { SimulatorList(store: store, hand: hand) }
+                    details.font(.system(size: 12)).padding(.leading, 37).padding(.trailing, 8).padding(.bottom, 8).padding(.top, 1)
+                }
+            }
         }
         .background(isPointed || isOpen ? Theme.faint : .clear, in: .rect(cornerRadius: 8))
-        .onChange(of: isOpen) { quitting = .no }
+        .onChange(of: isOpen) { isAsking = false }
     }
 
     @ViewBuilder private var details: some View {
-        switch quitting {
-        case .no:
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(about).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                if let owner = part.owner, !store.running(owner).isEmpty || store.isDemo && owner != .macOS {
-                    Button(t("Завершити…", "Quit…")) { quitting = .asked }.controlSize(.small)
-                }
-            }
-        case .asked:
+        if isAsking, let owner = part.owner {
             // Asked here and not in an alert: an alert would close the panel.
             VStack(alignment: .leading, spacing: 6) {
-                Text(t("Завершити «\(part.name)»? Якщо є незбережене, програма спитає про нього сама.", "Quit “\(part.name)”? If there is unsaved work, the app itself will ask about it.")).fixedSize(horizontal: false, vertical: true)
+                Text(question(owner)).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button(t("Завершити", "Quit"), role: .destructive) {
-                        part.owner.map(store.quit)
-                        quitting = .sent
-                    }
-                    Button(t("Скасувати", "Cancel")) { quitting = .no }
+                    Button(owner == .simulators ? t("Вимкнути", "Shut down") : t("Завершити", "Quit"), role: .destructive) { store.throwOut(owner, use: part.use) }
+                    Button(t("Скасувати", "Cancel")) { isAsking = false }
                 }
                 .controlSize(.small)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        case .sent:
-            Text(t("Попросив завершитися. Якщо рядок не зникає, програма чекає на вашу відповідь.", "Asked it to quit. If the row stays, the app is waiting for your answer."))
-                .foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(about).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    if part.canQuit { Button(part.owner != .simulators ? t("Завершити…", "Quit…") : isOnlyOne ? t("Вимкнути…", "Shut down…") : t("Вимкнути всі…", "Shut down all…")) { isAsking = true }.controlSize(.small) }
+                }
+                if part.canQuit, part.owner != .simulators { Text(t("Або витягніть за край панелі й відпустіть.", "Or drag it off the panel and let go.")).foregroundStyle(Theme.quiet) }
+            }
+        }
+    }
+
+    private var isOnlyOne: Bool { store.simulatorsOn.count == 1 }
+
+    private func question(_ owner: Owner) -> String {
+        switch owner {
+        case .simulators: isOnlyOne ? t("Вимкнути цей симулятор?", "Shut down this simulator?") : t("Вимкнути всі симулятори?", "Shut down all the simulators?")
+        case .tool: t("Завершити «\(part.name)»? Це команда без вікна, про незбережене вона не спитає.", "Quit “\(part.name)”? It is a command without a window, so it will not ask about unsaved work.")
+        default: t("Завершити «\(part.name)»? Якщо є незбережене, програма спитає про нього сама.", "Quit “\(part.name)”? If there is unsaved work, the app itself will ask about it.")
         }
     }
 
     private var about: String {
         let count = Format.processes(part.use.count)
+        if part.owner == .simulators {
+            return isOnlyOne ? t("Або витягніть його за край панелі.", "Or drag it off the panel.") : t("Витягніть один за край панелі, і вимкнеться лише він.", "Drag one off the panel, and only that one shuts down.")
+        }
         if part.owner == .macOS { return t("\(count) системи, саме ядро й те, що вже встигло закритися. Коли пам’яті бракує, ядро стискає її й переносить на диск.", "\(count) of the system, the kernel itself and whatever has already quit. When memory is short, the kernel compresses it and moves it to the disk.") }
+        if part.owner != nil, part.use.isForeign { return t("\(count), їх запустила система, тож звідси їх не закрити.", "\(count), run by the system, so they cannot be quit from here.") }
         return count + (part.use.busiest.isEmpty ? "" : t(", найбільше \(part.use.busiest.joined(separator: " і "))", ", the busiest: \(part.use.busiest.joined(separator: " and "))"))
     }
 }

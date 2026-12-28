@@ -42,6 +42,16 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
         #expect(uses[browser] == Use(memory: 1024 * 1024, count: 1))
         #expect(uses.count == 2)
     }
+
+    /// A service of the system that is not a part of macOS cannot be asked to quit, an app with one such helper can.
+    @Test func onlyTheUsersOwnCanQuit() {
+        var use = Use(count: 1)
+        #expect(!use.isForeign)
+        use.foreign = 1
+        #expect(use.isForeign)
+        use.count = 2
+        #expect(!use.isForeign)
+    }
 }
 
 @Suite(.inUkrainian) struct Verdicts {
@@ -74,6 +84,19 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
         #expect(abs(history.uses[.macOS]!.cpu - 0.7) < 1e-9)
         #expect(history.culprit == .macOS)
         #expect(history.leaders(5) == [browser])
+    }
+
+    @Test func whoeverIsThrownOutLeavesNoTrace() {
+        // The browser quit a second ago, so nine of the ten seconds still count it.
+        let with = [browser: Use(cpu: 0.4, memory: 4 * giga), editor: Use(cpu: 0.2, memory: giga)]
+        let history = history(Array(repeating: second(0.8, with), count: 9) + [second(0.4, [editor: Use(cpu: 0.2, memory: giga)])])
+        #expect(abs(history.busy(without: [browser]) - 0.4) < 1e-9)
+        let uses = history.uses(without: [browser])
+        #expect(uses[browser] == nil)
+        #expect(abs(uses[.macOS]!.cpu - 0.2) < 1e-9)
+        #expect(history.leaders(5, without: [browser]) == [editor])
+        // Without that the system would be blamed for it.
+        #expect(abs(history.uses[.macOS]!.cpu - 0.56) < 1e-9)
     }
 
     @Test func nothingYet() {
@@ -129,6 +152,22 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
         let all = uses.values.reduce(0) { $0 + $1.cpu }
         #expect(all > 0.01 && all < 1.2)
         #expect(uses[.macOS]!.count > 50)
+    }
+
+    @Test func aProcessIsFoundByItsNameUntilItQuits() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "pulstest\(getpid())")
+        try FileManager.default.copyItem(atPath: "/bin/sleep", toPath: file.path)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let process = Process()
+        process.executableURL = file
+        process.arguments = ["30"]
+        try process.run()
+        let pid = process.processIdentifier, owner = Processes.owner(pid, path: Processes.path(pid))
+        #expect(owner.processes(named: file.lastPathComponent) == [pid])
+        #expect(Owner.isRunning(pid))
+        process.terminate()
+        process.waitUntilExit()
+        #expect(!Owner.isRunning(pid))
     }
 }
 

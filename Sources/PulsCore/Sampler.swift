@@ -67,6 +67,7 @@ public final class Sampler: @unchecked Sendable {
         second.temperature = temperature
         second.watts = watts
         second.apps = apps
+        second.simulators = processes.simulators
         return (second, passed < 6)
     }
 }

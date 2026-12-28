@@ -6,12 +6,13 @@ public enum Owner: Hashable, Sendable {
     case app(path: String)
     /// A command that no app has started.
     case tool(name: String)
-    case simulators
+    /// All the simulators together, and one of them by the identifier of its device. Only the first is among the apps.
+    case simulators, simulator(id: String)
     case macOS
 
     /// `path` is the executable of the process that macOS holds responsible: for an agent started in a terminal it is the terminal.
     public init(path: String) {
-        if path.contains("/CoreSimulator") || path.contains("/Simulator.app/") {
+        if path.contains("/CoreSimulator") || path.contains("/Simulator.app/") || path.contains("/data/Containers/Bundle/Application/") {
             self = .simulators
         } else if let bundle = Self.bundle(in: path), !Self.isPartOfSystem(path) {
             self = .app(path: bundle)
@@ -23,6 +24,17 @@ public enum Owner: Hashable, Sendable {
     }
 
     public init(pid: pid_t) { self.init(path: Processes.path(pid)) }
+
+    /// The processes of the user that belong to it right now.
+    public func processes(named name: String? = nil) -> [pid_t] {
+        Processes.list().filter { $0 != getpid() && Processes.isOwn($0) }.filter { pid in
+            let path = Processes.path(pid)
+            return (name == nil || Self.command(path) == name) && Processes.owner(pid, path: path) == self
+        }
+    }
+
+    /// What has quit has no path any more, even when nobody has collected it yet.
+    public static func isRunning(_ pid: pid_t) -> Bool { !Processes.path(pid).isEmpty }
 
     /// Some tools are kept as `tool/versions/2.1.35`, and the number alone says nothing.
     static func command(_ path: String) -> String {

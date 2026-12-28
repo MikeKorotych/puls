@@ -40,6 +40,8 @@ public struct Use: Equatable, Sendable {
     /// Bytes the app has asked for, wherever they are now: in memory, compressed or on the disk.
     public var memory: Double
     public var count: Int
+    /// How many of them somebody else runs, mostly the system. Only the user's own can be asked to quit.
+    public var foreign = 0
     /// Names of its busiest processes, the busiest first.
     public var busiest: [String]
 
@@ -49,6 +51,8 @@ public struct Use: Equatable, Sendable {
         self.count = count
         self.busiest = busiest
     }
+
+    public var isForeign: Bool { count > 0 && foreign >= count }
 }
 
 /// Everything known about one second. `nil` means that this Mac does not report it.
@@ -61,8 +65,12 @@ public struct Second: Equatable, Sendable {
     public var temperature: Double?
     public var watts: Double?
     public var apps: [Owner: Use] = [:]
+    /// Every simulator by the identifier of its device. All of them together are one of the apps.
+    public var simulators: [String: Use] = [:]
 
     public init() {}
+
+    func use(of owner: Owner) -> Use? { if case .simulator(let id) = owner { simulators[id] } else { apps[owner] } }
 
     public var busy: Double { cores.isEmpty ? 0 : cores.reduce(0) { $0 + $1.total } / Double(cores.count) }
     public var asked: Double { apps.values.reduce(0) { $0 + $1.memory } }

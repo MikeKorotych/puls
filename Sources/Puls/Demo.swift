@@ -10,11 +10,24 @@ final class Demo {
     private let scene: Scene
     private var time = 0
     private var seed: UInt64 = 7
+    private var gone: Set<Owner> = []
+    private let start = Date.now
 
     init?(arguments: [String]) {
         guard let flag = arguments.firstIndex(of: "--demo") else { return nil }
         scene = arguments.dropFirst(flag + 1).first.flatMap(Scene.init) ?? .work
     }
+
+    /// One is at work, the other was forgotten.
+    var simulators: [Simulator] {
+        guard scene == .peak else { return [] }
+        return [Simulator(id: "1", device: "iPad Air", app: "/System/Applications/Books.app", isAppOpen: true, asked: start.addingTimeInterval(-7860)),
+                Simulator(id: "2", device: "iPhone 17 Pro", app: "/System/Applications/Weather.app", isAppOpen: true, asked: start.addingTimeInterval(-130))]
+            .filter { !gone.contains(.simulator(id: $0.id)) && !gone.contains(.simulators) }
+    }
+
+    func quit(_ owner: Owner) { gone.insert(owner) }
+    func bringBack(_ owner: Owner) { gone.remove(owner) }
 
     private func random() -> Double {
         seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
@@ -43,13 +56,32 @@ final class Demo {
         let isCompiling = burst > 0 || scene == .peak
         app("/Applications/Xcode.app", isCompiling ? 0.46 : 0.12, 3.9 * size, 41, ["swift-frontend", "SourceKitService"])
         app("/Applications/Safari.app", isCompiling ? 0.16 : 0.52, 4.6 * size, 38, ["Safari Web Content", "Safari Graphics"])
-        app("/System/Applications/Photos.app", 0.09, 1.7 * size, 6, ["Photos", "photolibraryd"])
+        if scene == .peak {
+            second.simulators = ["1": Use(cpu: busy * 0.02, memory: 1.6 * giga, count: 96), "2": Use(cpu: busy * 0.11, memory: 2.3 * giga, count: 104)]
+            second.apps[.simulators] = Use(cpu: busy * 0.14, memory: 4.1 * giga, count: 209, busiest: ["backboardd", "SpringBoard"])
+        } else {
+            app("/System/Applications/Photos.app", 0.09, 1.7 * size, 6, ["Photos", "photolibraryd"])
+        }
         app("/System/Applications/Music.app", 0.06, 0.6 * size, 3, ["Music"])
         app("/System/Applications/Mail.app", 0.03, 0.9 * size, 5, ["Mail"])
         app("/System/Applications/Notes.app", 0.02, 0.4 * size, 2, ["Notes"])
         app("/System/Applications/Messages.app", 0.01, 0.3 * size, 2, ["Messages"])
         second.apps[.macOS] = Use(cpu: busy * 0.12, memory: 2.1 * giga, count: 512)
-        let isShort = scene == .peak
+        // Whoever has quit gives back what it took.
+        var lost = second.apps.filter { gone.contains($0.key) }.values.reduce(0) { $0 + $1.cpu } / busy
+        for case .simulator(let id) in gone {
+            guard let use = second.simulators.removeValue(forKey: id), !gone.contains(.simulators) else { continue }
+            lost += use.cpu / busy
+            second.apps[.simulators]!.cpu -= use.cpu
+            second.apps[.simulators]!.memory -= use.memory
+        }
+        if gone.contains(.simulators) { second.simulators = [:] }
+        for owner in gone { second.apps[owner] = nil }
+        for core in second.cores.indices {
+            second.cores[core].programs *= 1 - lost
+            second.cores[core].system *= 1 - lost
+        }
+        let isShort = scene == .peak && second.asked > Self.machine.memory
         second.memory = Memory(system: (isShort ? 2.9 : 2.3) * giga, programs: (isShort ? 5.4 : 6.3 * size) * giga, compressed: (isShort ? 5.9 : 1.1) * giga,
                                cache: (isShort ? 1.4 : 4.2) * giga, swap: isShort ? 7.3 * giga : 0, isShort: isShort)
         let quiet = scene == .calm ? 0.05 : 1.0

@@ -23,6 +23,10 @@ final class Store: ObservableObject {
     @Published private(set) var history: History
     /// Rows that change places every second can be neither read nor clicked, so the order lives for ten.
     @Published private(set) var leaders: [Owner] = []
+    /// Asked to quit and out of sight until it is known how that has ended.
+    @Published private(set) var leaving: Set<Owner> = []
+    @Published private(set) var farewell: Farewell?
+    @Published private var simulators: [Simulator] = []
     @Published private(set) var barImage = NSImage()
     @Published private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var look: Look { didSet { defaults.set(look.rawValue, forKey: "look") } }
@@ -43,6 +47,9 @@ final class Store: ObservableObject {
     var isPointed = false
 
     let isDemo: Bool
+    let hand = Hand()
+    let notifier = Notifier()
+    let updater: Updater
     private let defaults = UserDefaults.standard
     private let sampler = Sampler()
     private var demo: Demo?
@@ -50,14 +57,20 @@ final class Store: ObservableObject {
     private var newest: History
     private var windows = 0
     private var age = 0
+    /// Everyone that has been asked to quit. Asked once more, the wait begins anew.
+    private var waits: [Owner: Task<Void, Never>] = [:]
+    private let reader = Simulators()
+    private var isReading = false
 
     init() {
         demo = Demo(arguments: CommandLine.arguments)
         isDemo = demo != nil
+        updater = Updater(notifier: notifier)
         look = UserDefaults.standard.string(forKey: "look").flatMap(Look.init) ?? .who
-        barStyle = UserDefaults.standard.string(forKey: "barStyle").flatMap(BarStyle.init) ?? .numbers
+        barStyle = Self.firstBarStyle()
         newest = History(machine: demo == nil ? Sampler.machine : Demo.machine)
         history = newest
+        hand.onThrow = { [weak self] in self?.throwOut($0, use: $1) }
         if let demo {
             for _ in 0..<History.length { newest.add(demo.next()) }
             history = newest
@@ -76,6 +89,15 @@ final class Store: ObservableObject {
         }
     }
 
+    /// A row for whoever installs the app now. Those who had it before keep the narrow icon: macOS hides a wide one when the bar is full.
+    private static func firstBarStyle() -> BarStyle {
+        let defaults = UserDefaults.standard
+        if let saved = defaults.string(forKey: "barStyle").flatMap(BarStyle.init) { return saved }
+        let style: BarStyle = defaults.bool(forKey: "didSetLaunchAtLogin") ? .numbers : .row
+        defaults.set(style.rawValue, forKey: "barStyle")
+        return style
+    }
+
     private func nextOfDemo() { demo.map { take($0.next(), isFresh: true) } }
 
     private func take(_ second: Second, isFresh: Bool) {
@@ -85,8 +107,28 @@ final class Store: ObservableObject {
         // An average of ten seconds does not need a new picture every second, and macOS spends more on it than all the counting takes.
         if age % 3 == 0 { drawBar() }
         guard windows > 0 else { return }
-        if age % 10 == 0 && !isPointed || leaders.isEmpty { leaders = newest.leaders(5) }
+        if age % 10 == 0 && !isPointed && hand.load == nil || leaders.isEmpty { leaders = newest.leaders(5, without: leaving) }
         history = newest
+        if age % 10 == 0 || Set(simulators.map(\.id)) != Set(newest.last.simulators.keys) { lookAtSimulators() }
+    }
+
+    // MARK: The simulators
+
+    /// The oldest first, without those that are being shut down.
+    var simulatorsOn: [Simulator] { simulators.filter { !leaving.contains(.simulator(id: $0.id)) } }
+
+    /// For how long the most forgotten of them has not been needed.
+    var longestIdle: TimeInterval? { simulatorsOn.map { $0.idle(at: .now) }.max().flatMap { $0 >= Simulator.patience ? $0 : nil } }
+
+    private func lookAtSimulators() {
+        guard !isReading, !simulators.isEmpty || !newest.last.simulators.isEmpty else { return }
+        isReading = true
+        Task {
+            let found = if let demo { demo.simulators } else { await reader.read() }
+            isReading = false
+            for simulator in found { Owner.simulators[simulator.id] = simulator }
+            if simulators != found { simulators = found }
+        }
     }
 
     func appeared() {
@@ -98,14 +140,17 @@ final class Store: ObservableObject {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            leaders = newest.leaders(5)
+            leaders = newest.leaders(5, without: leaving)
             history = newest
         }
+        lookAtSimulators()
     }
 
     func disappeared() {
         windows = max(0, windows - 1)
-        if windows == 0 { sampler.setWatched(false) }
+        guard windows == 0 else { return }
+        sampler.setWatched(false)
+        if farewell?.state != .asked { farewell = nil }
     }
 
     private func drawBar() {
@@ -118,18 +163,81 @@ final class Store: ObservableObject {
 
     // MARK: Quitting an app
 
-    func running(_ owner: Owner) -> [NSRunningApplication] {
-        guard case .app = owner else { return [] }
-        // By the process and not by the bundle: for Safari the two paths differ. Helpers quit along with their app.
-        return NSWorkspace.shared.runningApplications.filter { app in
-            app.activationPolicy != .prohibited && app.processIdentifier != getpid() && Owner(pid: app.processIdentifier) == owner
+    /// How it goes with the app that was asked to quit last.
+    struct Farewell: Equatable {
+        enum State { case asked, gone, stays }
+        let owner: Owner
+        /// What it held when it was asked.
+        let memory: Double
+        var state = State.asked
+    }
+
+    /// Its row goes at once and comes back if the app has not quit.
+    func throwOut(_ owner: Owner, use: Use) {
+        guard owner != .macOS, !leaving.contains(owner) else { return }
+        guard isDemo || Owner(pid: getpid()) != owner else {
+            // This very app: let it fall and break first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { NSApp.terminate(nil) }
+            return
+        }
+        change {
+            leaving.insert(owner)
+            farewell = Farewell(owner: owner, memory: use.memory)
+        }
+        waits[owner]?.cancel()
+        waits[owner] = Task {
+            let processes = isDemo ? await demoQuit(owner) : await Quitting.ask(owner)
+            let start = ContinuousClock.now, patience = Duration.seconds(owner.isSimulated ? 45 : 10)
+            while processes.contains(where: Owner.isRunning) {
+                let passed = ContinuousClock.now - start
+                if passed > patience, leaving.contains(owner) {
+                    change {
+                        leaving.remove(owner)
+                        say(.stays, of: owner)
+                    }
+                }
+                guard passed < .seconds(180), await Self.pause(.milliseconds(300)) else { return }
+            }
+            guard !Task.isCancelled else { return }
+            change { say(.gone, of: owner) }
+            // The averages have to forget it first.
+            guard await Self.pause(.seconds(History.span)) else { return }
+            leaving.remove(owner)
+            if farewell?.owner == owner, farewell?.state == .gone { farewell = nil }
         }
     }
 
-    /// The same as ⌘Q: the app may still ask what to do with unsaved work.
-    func quit(_ owner: Owner) {
-        guard !isDemo else { return }
-        running(owner).forEach { $0.terminate() }
+    /// False when it is not waited for any more.
+    private static func pause(_ time: Duration) async -> Bool { (try? await Task.sleep(for: time)) != nil }
+
+    /// Thrown out by mistake, or waiting for an answer about unsaved work.
+    func show(_ owner: Owner) {
+        waits[owner]?.cancel()
+        change {
+            leaving.remove(owner)
+            farewell = nil
+        }
+        if isDemo { demo?.bringBack(owner) } else { Quitting.show(owner) }
+    }
+
+    private func say(_ state: Farewell.State, of owner: Owner) {
+        if farewell?.owner == owner { farewell?.state = state }
+    }
+
+    /// The rows close up and the next app takes the free place.
+    private func change(_ body: () -> Void) {
+        withAnimation(Theme.unfolding) {
+            body()
+            leaders = newest.leaders(5, without: leaving)
+        }
+    }
+
+    /// Nothing real is quit on the invented Mac. One of its apps does not want to go.
+    private func demoQuit(_ owner: Owner) async -> [pid_t] {
+        try? await Task.sleep(for: .seconds(1.4))
+        if case .app(let path) = owner, path.hasSuffix("Mail.app") { return [getpid()] }
+        demo?.quit(owner)
+        return []
     }
 
     // MARK: Starting with the Mac
