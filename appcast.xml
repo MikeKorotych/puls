@@ -5,30 +5,32 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>Puls</title>
     <sparkle:bundleIdentifier>com.mikekorotych.puls</sparkle:bundleIdentifier>
     <item>
-      <title>Puls 1.3</title>
-      <pubDate>Tue, 29 Dec 2026 00:16:19 +0000</pubDate>
-      <sparkle:version>3</sparkle:version>
-      <sparkle:shortVersionString>1.3</sparkle:shortVersionString>
+      <title>Puls 1.3.1</title>
+      <pubDate>Tue, 29 Dec 2026 02:31:17 +0000</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text"><![CDATA[- Throw an app out: drag it off the panel and let go. It falls to the bottom of the screen, shatters like glass and quits. The more memory it held, the harder it breaks. Works from the list and from the bars.
-- Find a forgotten simulator: the row of the iOS simulators opens into a list with the app, the device and the time of the last command. Each can be thrown out on its own.
-- Updates by itself: from now on a new version is one click on the panel. The settings can turn this off.
-- A new look of the menu bar icon: both numbers in a row.
-- The settings show every look of the icon as it is right now. New switches in the look of iOS.
-- Green instead of blue. The app that is to blame stands out in amber.
+      <description sparkle:format="plain-text"><![CDATA[- The breaking is made anew. Cracks run through the glass, it bursts, the pieces hang in the air for a moment and rain down. The largest one still shows which app it was.
+- The pieces are clear glass with the icon painted on the back, so the light runs over them.
+- High up the app leans over to look down, holds its breath and starts back.
+- Something heavy makes the whole panel jump.
+- A new sound: dry cracks, silence while the pieces hang, then a rain of glass.
+- When the graphics of the Mac are busy, the blur gets simpler and the motion stays even.
+- Puls itself takes less of the processor: it counts the apps twice as fast.
 
 ---
 
-- Програму можна викинути: витягніть її за край панелі й відпустіть. Вона впаде на низ екрана, розіб’ється, як скло, і закриється. Що більше пам’яті вона займала, то сильніше розіб’ється. Працює і зі списку, і зі смужок.
-- Забутий симулятор видно одразу: рядок симуляторів iOS розгортається у список із програмою, пристроєм і часом останньої команди. Кожен можна викинути окремо.
-- Оновлюється сам: відтепер нова версія – це один клік на панелі. Вимкнути можна в налаштуваннях.
-- Новий вигляд значка в рядку меню: обидва числа в ряд.
-- У налаштуваннях видно всі вигляди значка такими, якими вони є зараз. Нові перемикачі у стилі iOS.
-- Зелений замість синього. Винуватця перевантаження видно жовтим.]]></description>
-      <enclosure url="https://github.com/MikeKorotych/puls/releases/download/v1.3/Puls-1.3.dmg" type="application/octet-stream" sparkle:edSignature="7aSxru+MiF/kI4RPtzBERcyU9n6m7XwNUsDa+SuTftjI29XJhGgs8g+N0FLfdzGHhpFYxBjC+5mWDcS4IFwiCg==" length="4376157"></enclosure>
+- Розбивання зроблено заново. Скло вкривається тріщинами, розлітається, уламки на мить зависають у повітрі й сиплються дощем. На найбільшому ще видно, що це була за програма.
+- Уламки – прозоре скло з іконкою на звороті, тому по них пробігає світло.
+- На висоті програма нахиляється глянути вниз, затамовує подих і відсахується.
+- Від чогось важкого підстрибує вся панель.
+- Новий звук: сухий тріск, тиша, поки уламки висять, а тоді дощ зі скла.
+- Коли графіка Mac зайнята, спрощується розмиття, а рух лишається рівним.
+- Сам «Пульс» бере менше процесора: програми він рахує вдвічі швидше.]]></description>
+      <enclosure url="https://github.com/MikeKorotych/puls/releases/download/v1.3.1/Puls-1.3.1.dmg" type="application/octet-stream" sparkle:edSignature="CmiCSApJVIfJtR0inhd+Gn8aQvQcmKG9JMRLtTCUX1F0rWX6pGvwto9jzWRypSqzakCWsjYe5A/LsuaeIjLVBg==" length="4412712"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: IXat6nkrkcpMqWPNRZHgAOb22o7GH/ohxW6mjMUvxrAd4C2OvKTQ26xSboWGCmPrq3B4bHainWlTwADIlBF8Dw==
-length: 3123
+edSignature: QK+YzSeAsExAq17mmllrRtwbWmPI/kb59ZebS7b59Zundyp1o1rFXD8htXe51bJv8hcK79gHKr7iWLcI+aoUBw==
+length: 2851
 -->
