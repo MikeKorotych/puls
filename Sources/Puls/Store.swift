@@ -105,7 +105,8 @@ final class Store: ObservableObject {
         newest.add(second)
         age += 1
         // An average of ten seconds does not need a new picture every second, and macOS spends more on it than all the counting takes.
-        if age % 3 == 0 { drawBar() }
+        // While the panel is closed and there is nothing to compare it with, one percent more or less can wait longer.
+        if age % 3 == 0 { drawBar(isExact: windows > 0 || age % 15 == 0) }
         guard windows > 0 else { return }
         if age % 10 == 0 && !isPointed && hand.load == nil || leaders.isEmpty { leaders = newest.leaders(5, without: leaving) }
         history = newest
@@ -153,8 +154,8 @@ final class Store: ObservableObject {
         if farewell?.state != .asked { farewell = nil }
     }
 
-    private func drawBar() {
-        let image = StatusImage.make(newest, style: barStyle)
+    private func drawBar(isExact: Bool = true) {
+        let image = StatusImage.make(newest, style: barStyle, isExact: isExact)
         if image !== barImage { barImage = image }
     }
 

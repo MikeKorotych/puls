@@ -17,7 +17,7 @@ final class Processes {
 
         init(_ pid: pid_t, started: UInt64, spent: UInt64) {
             let path = Processes.path(pid)
-            (self.started, self.spent, owner, name) = (started, spent, Processes.owner(pid, path: path), Owner.command(path))
+            (self.started, self.spent, owner, name) = (started, spent, Processes.owner(pid, path: path), Format.processName(Owner.command(path)))
             if owner == .simulators { simulator = Processes.simulator(pid) }
         }
     }
@@ -133,7 +133,7 @@ final class Processes {
                 simulators[id]!.memory += Double(usage.ri_phys_footprint)
                 simulators[id]!.count += 1
             }
-            if share > 0.0005 { busiest[process.owner, default: [:]][Format.processName(process.name), default: 0] += share }
+            if share > 0.0005 { busiest[process.owner, default: [:]][process.name, default: 0] += share }
         }
         for (owner, names) in busiest { uses[owner]!.busiest = names.sorted { $0.value > $1.value }.prefix(2).map(\.key) }
         known = alive

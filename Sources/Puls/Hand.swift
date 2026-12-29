@@ -96,7 +96,7 @@ final class Hand: ObservableObject {
         guard let load, let flight else { return }
         self.flight = nil
         if isThrown, let owner = load.part.owner {
-            flight.fall(speed: speed)
+            flight.fall(speed: speed, beside: panel)
             // In this order: for a moment without both, the app would be back in the bars.
             onThrow(owner, load.part.use)
             self.load = nil
@@ -136,7 +136,7 @@ private final class Flight: NSObject {
     }
 
     private let window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    private let carrier = CALayer(), swing = CALayer(), icon = CALayer(), stage = CALayer()
+    private let carrier = CALayer(), swing = CALayer(), icon = CALayer(), shade = CAGradientLayer(), stage = CALayer()
     private let tag = NSHostingView(rootView: Tag(load: nil))
     private let source: NSRect, memory: Double
     private let isCalm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -178,7 +178,17 @@ private final class Flight: NSObject {
         icon.shadowRadius = 9
         icon.shadowOffset = CGSize(width: 0, height: -5)
         swing.addSublayer(icon)
+        // Leaning over, it gets out of the light.
+        shade.frame = swing.bounds
+        shade.colors = [0.06, 0.52].map { CGColor(gray: 0, alpha: $0) }
+        (shade.startPoint, shade.endPoint, shade.opacity) = (CGPoint(x: 0.5, y: 1), CGPoint(x: 0.5, y: 0), 0)
+        let shape = CALayer()
+        (shape.frame, shape.contents) = (shade.bounds, picture)
+        shade.mask = shape
+        icon.addSublayer(shade)
         carrier.addSublayer(swing)
+        // In the hand it is looked at from close by, so that one sees how it leans.
+        carrier.sublayerTransform.m34 = -1 / 420
         root.layer?.addSublayer(carrier)
         root.layer?.addSublayer(stage)
 
@@ -222,7 +232,9 @@ private final class Flight: NSObject {
         let at = carrier.position, corner = window.frame.origin
         fear.step(step, at: SIMD2(corner.x + at.x, corner.y + at.y), height: at.y, isOut: isOut)
         still {
-            swing.setAffineTransform(CGAffineTransform(translationX: fear.shake.x, y: fear.lift).rotated(by: fear.tilt + fear.shake.y))
+            let turn = simd_quatd(angle: fear.tilt + fear.shake.y, axis: SIMD3(0, 0, 1)) * simd_quatd(angle: fear.nod, axis: SIMD3(1, 0, 0))
+            swing.transform = CATransform3DConcat(Self.turned(turn), CATransform3DMakeTranslation(fear.shake.x, fear.lift, 0))
+            shade.opacity = Float(max(0, fear.nod))
         }
         if let (wait, long) = fear.rattle {
             let time = link.targetTimestamp + wait
@@ -250,36 +262,39 @@ private final class Flight: NSObject {
         let home = CGPoint(x: source.midX - window.frame.minX, y: source.midY - window.frame.minY), scale = min(1, source.height / Self.side)
         carrier.add(Self.spring("position", from: carrier.position, to: home), forKey: nil)
         swing.add(Self.spring("transform", from: swing.transform, to: CATransform3DIdentity), forKey: nil)
+        shade.add(Self.change("opacity", from: shade.opacity, to: 0, duration: 0.2), forKey: nil)
         icon.add(Self.spring("transform", from: CATransform3DIdentity, to: CATransform3DMakeScale(scale, scale, 1)), forKey: nil)
         still {
             carrier.position = home
             swing.transform = CATransform3DIdentity
             icon.transform = CATransform3DMakeScale(scale, scale, 1)
-            icon.shadowOpacity = 0
+            (icon.shadowOpacity, shade.opacity) = (0, 0)
         }
         close(after: isCalm ? 0 : 0.36, then: done)
     }
 
-    /// Falls to the bottom edge of the screen and breaks there.
-    func fall(speed: CGVector) {
+    /// Falls to the bottom edge of the screen and breaks there. What is heavy shakes the panel.
+    func fall(speed: CGVector, beside panel: NSWindow?) {
         tag.isHidden = true
         guard !isCalm else { return fade() }
-        if let ready { return fall(ready, speed: speed) }
+        if let ready { return fall(ready, speed: speed, beside: panel) }
         // Only the very first time it may not be ready. So long the app hangs in the air and trembles.
-        Task { if let glass = await glass.value { fall(glass, speed: speed) } else { fade() } }
+        Task { if let glass = await glass.value { fall(glass, speed: speed, beside: panel) } else { fade() } }
     }
 
-    private func fall(_ glass: Glass, speed: CGVector) {
+    private func fall(_ glass: Glass, speed: CGVector, beside panel: NSWindow?) {
         link?.invalidate()
         // It goes on from where the hand has left it.
         let side = Double(Self.side), tilt = fear.tilt + fear.shake.y, room = window.frame.size, released = CACurrentMediaTime()
-        let start = CGPoint(x: carrier.position.x + fear.shake.x + side * 0.4 * sin(tilt), y: carrier.position.y + fear.lift + side * 0.4 * (1 - cos(tilt)))
-        let way = GlassFall(outline: glass.outline, side: side, from: start, speed: speed, tilt: tilt, memory: memory, room: room)
+        let start = CGPoint(x: carrier.position.x + fear.shake.x + side * 0.4 * sin(tilt) * cos(fear.nod), y: carrier.position.y + fear.lift + side * 0.4 * (1 - cos(tilt) * cos(fear.nod)))
+        let way = GlassFall(outline: glass.outline, side: side, from: start, speed: speed, tilt: tilt, nod: fear.nod, memory: memory, room: room)
         still {
             swing.anchorPoint = CGPoint(x: 0.5, y: 0.5)
             swing.position = .zero
-            carrier.sublayerTransform.m34 = -1 / 900
+            carrier.sublayerTransform.m34 = -1 / GlassRenderer.eye
+            shade.opacity = 0
         }
+        if fear.nod > 0.05 { shade.add(Self.change("opacity", from: fear.nod, to: 0, duration: 0.08), forKey: nil) }
         let moments = stride(from: 0, through: way.hit + 1 / 60, by: 1 / 60).map(way.icon)
         carrier.add(Self.film("position", moments.map { NSValue(point: CGPoint(x: $0.place.x, y: $0.place.y)) }, since: released), forKey: nil)
         swing.add(Self.film("transform", moments.map { NSValue(caTransform3D: Self.turned($0.turn)) }, since: released), forKey: nil)
@@ -299,12 +314,25 @@ private final class Flight: NSObject {
             let sound = GlassSound(scene)
             guard let hit = show.hit() else { return }
             sound.play(at: hit - GlassSound.lead, sparing: GlassSound.lead - 0.02)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.shake(panel, since: hit, weight: way.weight) } }
             // Whoever has let it go on a trackpad feels it as well.
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, hit - CACurrentMediaTime())) { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         }
     }
 
     private static let queue = DispatchQueue(label: "Glass", qos: .userInteractive)
+
+    /// The panel jumps like everything on a table when something heavy lands on it.
+    private func shake(_ panel: NSWindow?, since time: CFTimeInterval, weight: Double) {
+        guard let panel, panel.isVisible, panel.screen == window.screen, let layer = (panel.contentView?.superview ?? panel.contentView)?.layer else { return }
+        let jolt = CAKeyframeAnimation(keyPath: "transform.translation.y"), frames = 24
+        jolt.values = (0...frames).map { index in
+            let time = Double(index) / 60
+            return -6 * weight * exp(-time / 0.08) * sin(time * 2 * .pi * 10)
+        }
+        (jolt.duration, jolt.beginTime, jolt.isAdditive) = (Double(frames) / 60, layer.convertTime(time, from: nil), true)
+        layer.add(jolt, forKey: nil)
+    }
 
     /// A screen that can be brighter than white takes its time to get there, and only this thread may ask it.
     private func follow(_ show: GlassShow) {

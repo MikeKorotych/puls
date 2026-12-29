@@ -39,7 +39,8 @@ public enum Format {
 
     /// "Google Chrome Helper (Renderer)" says no more than "Google Chrome".
     public static func processName(_ name: String) -> String {
-        let short = name.replacing(#/ Helper.*| \(.*\)/#, with: "")
-        return short.isEmpty ? name : short
+        // Without a pattern: Swift would read it anew for every name, and that took longer than counting all the processes.
+        let end = [" Helper", " ("].compactMap { name.range(of: $0)?.lowerBound }.min() ?? name.endIndex
+        return end == name.startIndex ? name : String(name[..<end])
     }
 }

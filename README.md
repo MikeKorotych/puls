@@ -60,7 +60,7 @@ The menu bar icon has five looks: two numbers in a row or one above the other, c
 
 ## Throw an app out
 
-Take an app by its row or by its part of a bar, carry it over the edge of the panel and let go. It falls, shatters like glass on the bottom edge of the screen, and Puls asks it to quit. The more memory it held, the harder it breaks. While you hold it outside, the bars already show the Mac without it, and the app trembles: it is afraid of heights.
+Take an app by its row or by its part of a bar, carry it over the edge of the panel and let go. It falls, shatters like glass on the bottom edge of the screen, and Puls asks it to quit. The more memory it held, the harder it breaks, and something heavy makes the whole panel jump. While you hold it outside, the bars already show the Mac without it, and the app trembles, looks down and starts back: it is afraid of heights.
 
 - An app gets the same request as from ⌘Q, so it can still ask about unsaved work. If it stays, its row comes back in ten seconds, and one click takes you to it.
 - A command without a window gets the signal that Activity Monitor sends for “Quit”.

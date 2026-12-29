@@ -7,10 +7,12 @@ import simd
 final class GlassRenderer: @unchecked Sendable {
     /// What of the scene is drawn around the app, in points.
     static let room = CGSize(width: 1180, height: 640)
+    /// How far the eye is from the screen.
+    static let eye = 900.0
     private static let samples = 4, format = MTLPixelFormat.rgba16Float, levels = 6
 
     let device: MTLDevice, queue: MTLCommandQueue
-    private let shard, dust, spark, add, bright, down, up, last: MTLRenderPipelineState
+    private let shard, dust, add, bright, down, up, last: MTLRenderPipelineState
     private let nearest: MTLDepthStencilState, looking: MTLDepthStencilState, sampler: MTLSamplerState
 
     /// `output` is the format of the picture that goes to the screen.
@@ -32,9 +34,8 @@ final class GlassRenderer: @unchecked Sendable {
             }
             return try device.makeRenderPipelineState(descriptor: about)
         }
-        shard = try pipeline("shardVertex", "shardFragment", Self.format, samples: Self.samples, isDeep: true)
+        shard = try pipeline("shardVertex", "shardFragment", Self.format, samples: Self.samples, isDeep: true, blend: (.one, .oneMinusSourceAlpha))
         dust = try pipeline("dustVertex", "dustFragment", Self.format, samples: Self.samples, isDeep: true, blend: (.one, .oneMinusSourceAlpha))
-        spark = try pipeline("sparkVertex", "sparkFragment", Self.format, samples: Self.samples, isDeep: true, blend: (.one, .oneMinusSourceAlpha))
         add = try pipeline("wholeVertex", "addFragment", Self.format, blend: (.one, .one))
         bright = try pipeline("wholeVertex", "brightFragment", Self.format)
         down = try pipeline("wholeVertex", "downFragment", Self.format)
@@ -94,7 +95,7 @@ final class GlassRenderer: @unchecked Sendable {
     /// Everything for one app that has been let go.
     final class Stage {
         let scene: GlassScene, scale: Double
-        fileprivate let whole: MTLBuffer, corners: MTLBuffer, paint: MTLTexture, colour: SIMD3<Float>, seed = Float.random(in: 1...60), sparks: MTLBuffer?, sparkCount: Int
+        fileprivate let whole: MTLBuffer, broken: MTLBuffer, paint: MTLTexture, colour: SIMD3<Float>, seed = Float.random(in: 1...60)
         fileprivate let deep: MTLTexture, many: MTLTexture, one: MTLTexture, sum: MTLTexture, glow: [MTLTexture]
 
         /// `scale` is pixels in a point.
@@ -102,8 +103,8 @@ final class GlassRenderer: @unchecked Sendable {
             let device = renderer.device
             (self.scene, self.scale) = (scene, scale)
             func load(_ corners: [GlassScene.Corner]) -> MTLBuffer? { device.makeBuffer(bytes: corners, length: corners.count * MemoryLayout<GlassScene.Corner>.stride) }
-            guard let whole = load(scene.whole), let corners = load(scene.corners) else { return nil }
-            (self.whole, self.corners, self.paint, self.colour) = (whole, corners, paint.texture, paint.colour)
+            guard let whole = load(scene.whole.corners), let broken = load(scene.broken.corners) else { return nil }
+            (self.whole, self.broken, self.paint, self.colour) = (whole, broken, paint.texture, paint.colour)
             let width = Int(GlassRenderer.room.width * scale), height = Int(GlassRenderer.room.height * scale)
             func texture(_ format: MTLPixelFormat, _ divide: Int = 1, samples: Int = 1) -> MTLTexture? {
                 let about = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: max(1, width / divide), height: max(1, height / divide), mipmapped: false)
@@ -117,9 +118,6 @@ final class GlassRenderer: @unchecked Sendable {
             (self.deep, self.many, self.one, self.sum) = (deep, many, one, sum)
             glow = (1...GlassRenderer.levels).compactMap { texture(GlassRenderer.format, 1 << $0) }
             guard glow.count == GlassRenderer.levels else { return nil }
-            let sparks = scene.sparks()
-            sparkCount = sparks.count
-            self.sparks = sparks.isEmpty ? nil : device.makeBuffer(bytes: sparks, length: sparks.count * MemoryLayout<GlassScene.Spark>.stride)
         }
     }
 
@@ -139,30 +137,36 @@ final class GlassRenderer: @unchecked Sendable {
         return CGPoint(x: ((x - size.width / 2) * stage.scale).rounded() / stage.scale, y: (max(0, icon.place.y - size.height / 2) * stage.scale).rounded() / stage.scale)
     }
 
-    /// `time` is seconds from letting go, `most` how many times light may be brighter than white, `frame` how long the frame stays on the screen.
-    /// In the picture `at` is the lower left pixel of the room.
-    func draw(_ stage: Stage, at time: Double, frame duration: Double, most: Double, into target: MTLTexture, at pixel: CGPoint, buffer: MTLCommandBuffer) {
+    /// `time` is seconds from letting go, `most` how many times light may be brighter than white, `frame` how long the frame stays on the screen,
+    /// and `effort` how much of the blur there is time for, from 0 to 1. In the picture `at` is the lower left pixel of the room.
+    func draw(_ stage: Stage, at time: Double, frame duration: Double, most: Double, effort: Double = 1, into target: MTLTexture, at pixel: CGPoint, buffer: MTLCommandBuffer) {
         let scene = stage.scene, fall = scene.fall, room = Self.room, corner = corner(of: stage, at: time), since = time - scene.hit
         // Subframes make the blur. What moves far while a frame is seen needs more of them, and cracks and lying pieces need few.
-        let isQuick = since < 0 ? time > scene.hit * 0.4 : since > scene.clock.still + scene.clock.cracks && since < 1.2
-        let steps = max(4, min(16, Int((isQuick ? 14 : 6) * min(1.2, duration * 60) + 1.5)))
-        let area = SIMD4(Float(corner.x - fall.place.x), Float(corner.y), Float(room.width), Float(room.height))
+        let isQuick = since < 0 ? time > scene.hit * 0.4 : since > scene.clock.snap && since < scene.clock.over + 0.6
+        let steps = max(4, min(16, Int((isQuick ? 14 : 6) * min(1.2, duration * 60) * effort + 1.5)))
+        let left = corner.x - fall.place.x, area = SIMD4(Float(left), Float(corner.y), Float(room.width), Float(room.height))
         // The crack is followed by the light, and the light gets softer while the pieces lie.
         let shine = since < 0 ? 1.0 : 1 + 0.5 * exp(-since * 5)
+        // While the pieces hang in the air, the eye goes around them.
+        let around = scene.aside(at: time)
         func frame(_ step: Int) -> Frame {
-            let part = (Double(step) + 0.5) / Double(steps) - 0.5, time = time + part * duration * 0.6, since = max(0, time - scene.hit)
+            let part = (Double(step) + 0.5) / Double(steps) - 0.5, time = time + part * duration * 0.6, since = max(0, time - scene.hit), hung = scene.clock.hung(since)
             // The eye wanders over a small lens: what is far from the plane of the icon gets soft.
             let turn = Double(step) * 2.39996, radius = 7 * (Double(step) + 0.5).squareRoot() / Double(steps).squareRoot()
-            let cracked = scene.clock.cracked(time - scene.hit) * fall.side * 1.35 - (time < scene.hit ? 1000 : 12)
-            return Frame(eye: SIMD4(Float(cos(turn) * radius), Float(180 + sin(turn) * radius), 900, Float(shine)), room: area,
-                         time: SIMD4(Float(since), Float(scene.clock.slowed(since)), Float(cracked), Float(since - (scene.rest - GlassScene.ending))),
-                         slab: SIMD4(Float(fall.thickness), Float(fall.thickness * (0.32 - 0.5)), Float(fall.side), Float(most)),
-                         colour: SIMD4(stage.colour, Float(step)), hit: SIMD4(Float(fall.touch.x), Float(fall.touch.y), Float(scene.force), stage.seed), more: SIMD4(Float(fall.glass(at: time)), Float(scene.clock.slowed(since + duration * 0.6 / Double(steps)) - scene.clock.slowed(since)), Float(fall.lamp), 0))
+            // Every subframe is moved by a part of a pixel, or the thin bright edges would be dotted lines.
+            let moved = SIMD2(Double(step) * 0.7549, Double(step) * 0.5698), aside = (moved - moved.rounded(.down) - 0.5) / stage.scale
+            return Frame(eye: SIMD4(Float(around + cos(turn) * radius), Float(180 + sin(turn) * radius), Float(Self.eye), Float(shine)), room: SIMD4(Float(left + aside.x), Float(corner.y + aside.y), area.z, area.w),
+                         time: SIMD4(Float(since), Float(scene.clock.slowed(since)), Float(scene.cracks(at: time)), Float(since - (scene.rest - GlassScene.ending))),
+                         slab: SIMD4(Float(fall.thickness), Float(fall.thickness * -0.42), Float(fall.side), Float(most)),
+                         colour: SIMD4(stage.colour, Float(step)), hit: SIMD4(Float(fall.touch.x), Float(fall.touch.y), Float(scene.force), stage.seed),
+                         more: SIMD4(Float(fall.glass(at: time)), Float(scene.clock.slowed(since + duration * 0.6 / Double(steps)) - scene.clock.slowed(since)), Float(fall.lamp), hung > 0 && hung < 1 ? Float(-1.4 + 2.8 * hung) : 9))
         }
+        let isWhole = scene.isWhole(at: time), order = scene.order(at: time, eye: SIMD3(Float(around), 180, Float(Self.eye)))
+        guard let order = device.makeBuffer(bytes: order, length: order.count * 4) else { return }
         clear(stage.sum, buffer)
         for step in 0..<steps {
             var frame = frame(step)
-            let part = (Double(step) + 0.5) / Double(steps) - 0.5, moment = time + part * duration * 0.6, isWhole = scene.isWhole(at: moment), poses = scene.poses(at: moment)
+            let part = (Double(step) + 0.5) / Double(steps) - 0.5, poses = scene.poses(at: time + part * duration * 0.6, isWhole: isWhole)
             let pass = MTLRenderPassDescriptor()
             (pass.colorAttachments[0].texture, pass.colorAttachments[0].resolveTexture) = (stage.many, stage.one)
             (pass.colorAttachments[0].loadAction, pass.colorAttachments[0].storeAction) = (.clear, .multisampleResolve)
@@ -177,18 +181,13 @@ final class GlassRenderer: @unchecked Sendable {
             encoder.setVertexSamplerState(sampler, index: 0)
             encoder.setRenderPipelineState(shard)
             encoder.setDepthStencilState(nearest)
-            encoder.setVertexBuffer(isWhole ? stage.whole : stage.corners, offset: 0, index: 0)
+            encoder.setVertexBuffer(isWhole ? stage.whole : stage.broken, offset: 0, index: 0)
             encoder.setVertexBuffer(places, offset: 0, index: 1)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: isWhole ? scene.whole.count : scene.corners.count)
+            encoder.drawIndexedPrimitives(type: .triangle, indexCount: order.length / 4, indexType: .uint32, indexBuffer: order, indexBufferOffset: 0)
             if frame.time.y > 0 {
                 encoder.setDepthStencilState(looking)
                 encoder.setRenderPipelineState(dust)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: scene.dust)
-                if let sparks = stage.sparks {
-                    encoder.setRenderPipelineState(spark)
-                    encoder.setVertexBuffer(sparks, offset: 0, index: 0)
-                    encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: stage.sparkCount)
-                }
             }
             encoder.endEncoding()
             var share = 1 / Float(steps)

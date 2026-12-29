@@ -15,9 +15,9 @@ final class GlassShow: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sendable
     let layer = CAMetalLayer()
     private let renderer: GlassRenderer, stage: GlassRenderer.Stage, origin: CGPoint, released: CFTimeInterval
     private let begun: @Sendable () -> Void, over: @Sendable () -> Void
-    private var last: CFTimeInterval?, isMoved = false, isOver = false
+    private var last: CFTimeInterval?, pace = 1.0 / 60, effort = 1.0, isMoved = false, isOver = false
     private let lock = NSLock(), isShown = DispatchSemaphore(value: 0)
-    private var start: CFTimeInterval?, light = 1.0
+    private var start: CFTimeInterval?, light = 1.0, took = 0.0
 
     /// How many times brighter than white the screen can be now. Only the main thread may ask the screen.
     var brightest: Double {
@@ -103,8 +103,9 @@ final class GlassShow: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sendable
         guard time < scene.hit + scene.rest, let buffer = renderer.queue.makeCommandBuffer() else { return end() }
         // As long as a frame is seen, so long is its blur.
         let step = max(1.0 / 240, min(1.0 / 30, last.map { now - $0 } ?? 1.0 / 60)), place = renderer.corner(of: stage, at: time), scale = stage.scale
-        last = now
-        renderer.draw(stage, at: time, frame: step, most: brightest, into: update.drawable.texture, at: CGPoint(x: (place.x - origin.x) * scale, y: place.y * scale), buffer: buffer)
+        (last, pace) = (now, min(pace, step))
+        effort = Self.effort(effort, took: lock.withLock { took }, of: pace)
+        renderer.draw(stage, at: time, frame: step, most: brightest, effort: effort, into: update.drawable.texture, at: CGPoint(x: (place.x - origin.x) * scale, y: place.y * scale), buffer: buffer)
         if isFirst {
             lock.withLock { start = begin }
             isShown.signal()
@@ -112,8 +113,15 @@ final class GlassShow: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sendable
             update.drawable.addPresentedHandler { _ in begun() }
         }
         buffer.present(update.drawable)
+        buffer.addCompletedHandler { [self] buffer in lock.withLock { took = buffer.gpuEndTime - buffer.gpuStartTime } }
         buffer.commit()
         if isMoved { nudge() }
+    }
+
+    /// When the graphics are busy as well, the blur gets simpler, so that the frames still come in time. `took` is what the last one has
+    /// needed, `frame` how often they have to come.
+    static func effort(_ now: Double, took: Double, of frame: Double) -> Double {
+        took > frame * 0.7 ? max(0.2, now * frame * 0.6 / took) : min(1, now * 1.1)
     }
 
     /// Asks the system to run this thread in time, like the ones that play music: a little work, but often.

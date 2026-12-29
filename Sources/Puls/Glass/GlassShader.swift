@@ -15,7 +15,7 @@ struct Frame {
     float4 slab;     // thickness, depth of the picture, side of the picture, brightest light
     float4 colour;   // the colour of the icon; w: number of this subframe
     float4 hit;      // place of the hit in the icon; force; seed
-    float4 more;     // how much of the light the glass shows; how long a subframe is in the slowed time; how much of the lamp the icon had in the hit
+    float4 more;     // how much of the light the glass shows; how long a subframe is in the slowed time; how much of the lamp the icon had in the hit; where the narrow light is
 };
 
 struct Corner {
@@ -23,15 +23,15 @@ struct Corner {
     packed_float3 normal;
     packed_float2 flat;    // in the whole icon
     packed_float3 edge;    // direction to the nearest edge and the distance to it
-    float rim;             // 1: this edge is the border of the icon
-    float kind;            // 0 front, 1 back, 2 broken side
+    float crack;           // how bright the crack along this edge is, 0: it is the border of the icon
+    float kind;            // 0 front, 1 back, 2 side
     uint piece;
 };
 
 struct Pose {
-    float4 place;    // w: unused
+    float4 place;    // w: how far its corners are from its middle
     float4 turn;
-    float4 about;    // chance, unused, when the light at the end comes to it, unused
+    float4 about;    // chance; how loose it is; when the light at the end comes to it; unused
 };
 
 static float3 rotate(float4 q, float3 v) { return v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
@@ -70,6 +70,12 @@ static float3 studio(float3 d) {
     return light;
 }
 
+/// While the pieces hang in the air, a thin strip of light goes by. `narrow` is where it stands, from left to right.
+static float3 strip(float3 d, float narrow) {
+    float past = atan2(d.x, max(d.z, 0.001)) - narrow - d.y * 0.35;
+    return exp(-past * past / 0.006) * smoothstep(0.0, 0.25, d.z) * float3(15, 16, 17);
+}
+
 constant float3 lampAt = float3(-0.4496, 0.7193, 0.5295);
 
 static float fresnel(float c) { return 0.045 + 0.955 * pow(1 - saturate(c), 5); }
@@ -81,9 +87,8 @@ struct Shard {
     float3 world, normal, local;
     float2 flat;
     float3 edge;
-    float rim, kind;
-    float4 turn [[flat]];
-    float4 about [[flat]];
+    float crack [[flat]], kind [[flat]];
+    float4 turn [[flat]], place [[flat]], about [[flat]];
 };
 
 vertex Shard shardVertex(uint i [[vertex_id]], const device Corner *corners [[buffer(0)]], const device Pose *poses [[buffer(1)]], constant Frame &frame [[buffer(2)]]) {
@@ -99,8 +104,8 @@ vertex Shard shardVertex(uint i [[vertex_id]], const device Corner *corners [[bu
     out.local = c.place;
     out.flat = c.flat;
     out.edge = c.edge;
-    (out.rim = c.rim, out.kind = c.kind);
-    (out.turn = pose.turn, out.about = pose.about);
+    (out.crack = c.crack, out.kind = c.kind);
+    (out.turn = pose.turn, out.place = pose.place, out.about = pose.about);
     return out;
 }
 
@@ -118,65 +123,88 @@ static float3 look(texture2d<float> picture, sampler s, float2 flat, float2 slip
     return float3(paint(picture, s, at + by).r, middle.g, paint(picture, s, at + by * 1.24).b);
 }
 
+/// A piece is clear glass with the paint of the icon on its back. Along a broken edge the paint has come off, and there one looks through.
 fragment float4 shardFragment(Shard in [[stage_in]], constant Frame &frame [[buffer(2)]], texture2d<float> picture [[texture(0)]], sampler s [[sampler(0)]]) {
-    float thick = frame.slab.x, side = frame.slab.z;
-    // Until the crack has come here, the pieces are one.
-    float behind = frame.time.z - distance(in.flat, frame.hit.xy), open = smoothstep(0, 10, behind), broken = open * (1 - in.rim);
+    float thick = frame.slab.x, side = frame.slab.z, chance = in.about.x, loose = in.about.y, broken = in.crack > 0 ? 1 : 0, edge = max(in.edge.z, 0.0), wide = in.place.w;
+    // The long cracks run ahead, and none of them runs evenly.
+    float2 from = in.flat - frame.hit.xy;
+    float behind = frame.time.z - length(from) * (0.88 + 0.24 * noise(normalize(from + 0.001) * 5 + frame.hit.w)) - (1 - in.crack) * 26, open = broken * smoothstep(0, 7, behind);
     float3 normal = normalize(in.normal);
     if (in.kind > 1.5) {
         // A broken side is not even: it has waves like a shell.
-        float wave = sin(in.local.z * 0.8 + in.flat.x * 0.35 + in.about.x * 40) + 0.5 * sin(in.local.z * 2.0 - in.flat.y * 0.6);
-        normal += float3(noise(in.flat * 0.4 + in.about.x * 9) - 0.5, noise(in.flat * 0.5 - 7) - 0.5, wave * 0.24) * (1 - in.rim * 0.94) * 0.9;
+        float wave = sin(in.local.z * 0.9 + in.flat.x * 0.30 + chance * 40) + 0.5 * sin(in.local.z * 2.1 - in.flat.y * 0.5 + chance * 17);
+        normal += float3(noise(in.flat * 0.35 + chance * 9) - 0.5, noise(in.flat * 0.4 - 7) - 0.5, wave * 0.26) * broken * 0.9;
     } else {
-        // The edges are ground a little, and the front is not quite flat any more.
-        normal += float3(in.edge.xy, 0) * pow(saturate(1 - in.edge.z / (in.rim > 0.5 ? 3.2 : 1.5)), 1.5) * max(in.rim * frame.more.x, open) * 1.3;
-        normal += float3(noise(in.flat * 0.05 + in.about.x * 30) - 0.5, noise(in.flat * 0.05 + 50 + in.about.x * 30) - 0.5, 0) * 0.16 * open;
+        // The edges are ground a little. As soon as a piece is loose, it reflects something else than the piece beside it.
+        normal += float3(in.edge.xy, 0) * pow(saturate(1 - edge / (broken > 0 ? 1.4 : 3.2)), 1.5) * (broken > 0 ? open : frame.more.x) * 1.3;
+        normal += float3(cos(chance * 44), sin(chance * 44), 0) * 0.075 * loose;
+        normal += float3(noise(in.flat * 0.05 + chance * 30) - 0.5, noise(in.flat * 0.05 + 50 + chance * 30) - 0.5, 0) * 0.10 * loose;
     }
     normal = normalize(normal);
-    float3 n = rotate(in.turn, normal), toEye = normalize(frame.eye.xyz - in.world);
-    float facing = dot(n, toEye);
-    if (facing < 0) { n = -n; facing = -facing; normal = -normal; }
+    float3 toEye = normalize(frame.eye.xyz - in.world), n = rotate(in.turn, normal);
+    // What is turned away is seen through the piece, from its inside.
+    bool isFar = dot(rotate(in.turn, in.normal), toEye) < 0;
+    if (dot(n, toEye) < 0) { n = -n; normal = -normal; }
+    float facing = saturate(dot(n, toEye));
     float3 inside = refract(rotate(float4(-in.turn.xyz, in.turn.w), -toEye), normal, 1 / 1.5);
 
-    // Where the look through the glass meets the paint.
-    float deep = frame.slab.y - in.local.z, along = abs(inside.z) < 0.05 ? thick * 2 : min(abs(deep / inside.z), thick * 2);
+    // Where the look through the glass meets the paint, and how far from the broken edge that is.
+    float deep = in.local.z - frame.slab.y;
+    if (in.kind > 1.5 && inside.z > 0) deep = thick - in.local.z - frame.slab.y;   // first it is thrown back by the front
+    float along = min(abs(deep) / max(abs(inside.z), 0.05), in.kind > 1.5 ? wide * 2 : thick * 2);
     float2 slip = inside.xy * along;
-    slip *= min(1.0, thick * 0.9 / max(length(slip), 0.001));
+    if (in.kind < 1.5) slip *= min(1.0, thick * 0.9 / max(length(slip), 0.001));
+    if (in.kind > 0.5 && in.kind < 1.5) slip = 0;
+    float left = in.kind > 1.5 ? length(slip) : abs(edge - dot(slip, in.edge.xy));
+    float torn = mix(0.5, 2.3, noise(in.flat * 0.28 + chance * 17)) * smoothstep(0.0, 0.06, frame.time.y) * smoothstep(1.0, 9.0, wide);
+    float clear = broken * open * smoothstep(torn + 0.35, torn - 0.35, left);
+    if (in.kind > 1.5) clear = max(clear, broken * smoothstep(wide * 1.1, wide * 1.7, along));
     float3 colour = look(picture, s, in.flat, slip, side);
 
-    float3 light = studio(reflect(-toEye, n));
-    float glass = frame.more.x, shine = fresnel(facing) * glass, lamp = saturate(dot(n, lampAt));
+    // The faces are a little round for the passing light, so it runs over them and does not just flash.
+    float3 domed = normalize(n + rotate(in.turn, float3(in.local.xy / max(wide, 1.0), 0)) * (in.kind < 1.5 ? 0.15 : 0.0));
+    float3 light = studio(reflect(-toEye, n)) + strip(reflect(-toEye, domed), frame.more.w);
+    float glass = frame.more.x, shine = fresnel(facing) * glass, lamp = saturate(dot(n, lampAt)), solid = 1;
     // As bright as it was when it was whole, and then every piece for itself.
     float lit = min((0.34 + 0.90 * lamp) / (0.34 + 0.90 * frame.more.z), 1.3);
     if (in.kind < 0.5) {
-        colour *= mix(1.0, lit, open);
-        shine = mix(shine * 0.8, max(shine, 0.075), open);
+        colour *= mix(1.0, lit, loose);
+        shine = mix(shine * 0.8, max(shine, 0.075), loose);
     } else if (in.kind < 1.5) {
         // From behind it is the back of the paint.
-        colour = mix(colour, float3(dot(colour, float3(0.3, 0.6, 0.1))), 0.35) * (0.26 + 0.46 * lamp) + float3(0.006, 0.014, 0.016);
-        shine = max(shine, 0.08);
+        if (!isFar) colour = mix(colour, float3(dot(colour, float3(0.3, 0.6, 0.1))), 0.22) * (0.30 + 0.50 * lamp) + float3(0.006, 0.014, 0.016);
+        shine = isFar ? 0 : max(shine, 0.08);
     } else {
-        // The paint shines through to the broken side, and thick glass is a little green.
-        colour = colour * exp(-along * float3(0.050, 0.018, 0.024)) * (0.16 + 0.62 * lamp) + float3(0.010, 0.030, 0.030);
-        shine = max(shine, mix(0.09, 0.15, broken));
+        // The paint shines through to the side, and thick glass is a little green.
+        colour = colour * exp(-along * float3(0.050, 0.016, 0.022)) * (0.30 + 0.70 * lamp) + float3(0.008, 0.024, 0.024);
+        shine = max(shine, 0.10 + 0.06 * broken);
+        solid = mix(1.0, 0.86, broken);
     }
-    float3 glint = light * shine * frame.eye.w;
-    // Cracks catch the light while they are fresh, and the edges keep a little of it.
-    float fresh = exp(-max(0.0, behind) / 90) * exp(-frame.time.y * 9);
-    glint += (exp(-in.edge.z / 0.42) * (0.10 + 1.5 * fresh) + exp(-in.edge.z / 2.6) * 0.16 * fresh) * broken * float3(0.86, 0.97, 1.0);
+    if (isFar && in.kind != 1) {
+        solid = in.kind < 0.5 ? 0.0 : 0.30 * broken + (1 - broken);
+        shine *= 0.6;
+    }
+    // Clear glass: a little of the colder light from behind it.
+    float3 through = float3(0.05, 0.085, 0.09) + studio(refract(-toEye, n, 1 / 1.25)) * 0.07;
+    colour = mix(colour * solid, through, clear);
+    solid = mix(solid, 0.26, clear);
 
-    // At the end a light comes by: the piece flashes, and holes with a hot rim eat it.
+    float3 glint = light * shine * frame.eye.w;
+    // Cracks catch the light while they are fresh, and broken edges keep some of it: the ones that are turned to the lamp more than the others.
+    float fresh = exp(-max(0.0, behind) / 80) * exp(-frame.time.y * 9) * mix(0.16, 1.0, smoothstep(0.35, 1.0, in.crack)), caught = 0.25 + 0.95 * saturate(dot(rotate(in.turn, float3(in.edge.xy, 0)), float3(-0.55, 0.83, 0)));
+    float line = exp(-edge / max(mix(0.28, 0.42, in.crack), fwidth(edge) * 0.6)), beside = exp(-(edge - 1.1) * (edge - 1.1) / 0.35);
+    glint += (line * (0.34 * caught * loose + 1.7 * fresh) + exp(-edge / 2.4) * 0.15 * fresh) * open * float3(0.86, 0.97, 1.0) * (isFar ? 0.45 : 1.0);
+    if (in.kind < 0.5) colour *= 1 - beside * open * 0.38;
+
+    // At the end a light comes by and takes the piece along, from one side to the other.
     float since = frame.time.w - in.about.z;
-    if (since > -0.12) {
-        glint += (colour + 0.35) * exp(-since * since / 0.0022) * 1.6;
-        float gone = saturate(since * 3.6);
-        if (gone > 0) {
-            float grain = noise(in.flat * 0.17 + in.about.x * 20) * 0.72 + noise(in.flat * 0.6) * 0.28, rest = grain - gone * 1.08 + 0.04;
-            if (rest < 0) discard_fragment();
-            glint += smoothstep(0.12, 0.0, rest) * smoothstep(0.0, 0.08, gone) * (frame.colour.rgb * 3 + 0.7);
-        }
+    if (since > -0.05) {
+        float way = in.place.x < 0 ? -1 : 1, across = (in.world.x - in.place.x) * way / max(wide, 1.0) + (noise(in.flat * 0.22 + chance * 20) - 0.5) * 0.7;
+        float rest = across - mix(-1.5, 1.5, saturate(since / 0.12));
+        if (since > 0 && rest < 0) discard_fragment();
+        glint += exp(-max(rest, 0.0) * 5) * smoothstep(-0.05, 0.02, since) * (frame.colour.rgb * 1.4 + 0.35);
     }
-    return float4(colour * (1 - shine) + glint, 1);
+    return float4(colour * (1 - shine) + glint, solid);
 }
 
 // MARK: Splinters
@@ -207,13 +235,13 @@ static Grain grain(float t, float a, float b, float c, float d, float e, float f
 vertex Splinter dustVertex(uint corner [[vertex_id]], uint i [[instance_id]], constant Frame &frame [[buffer(2)]], texture2d<float> picture [[texture(0)]], sampler s [[sampler(0)]]) {
     float id = float(i) + frame.hit.w * 1000, t = frame.time.y, a = hash(id), b = hash(id + 0.31), c = hash(id + 0.62), d = hash(id + 0.77), e = hash(id + 0.13);
     Grain now = grain(t, a, b, c, d, e, frame.hit.z), next = grain(t + frame.more.y, a, b, c, d, e, frame.hit.z);
-    float size = mix(0.45, 2.0, pow(e, 3.0)) * (1 + frame.hit.z * 0.00012), spin = t * mix(6, 34, c) + a * 6.28;
+    float size = mix(0.35, 1.6, pow(e, 3.0)) * (1 + frame.hit.z * 0.00012), spin = t * mix(6, 34, c) + a * 6.28;
     float4 q = float4(normalize(float3(b - 0.5, d - 0.5, e - 0.5) + 0.001) * sin(spin / 2), cos(spin / 2));
     float2 shape = float2(corner == 0 ? -1.0 : corner == 1 ? 1.0 : (a - 0.5), corner == 2 ? 1.3 : -0.7);
     // The tip is already where the next subframe begins, so what flies fast is a line and not a row of dots.
     float3 p = corner == 2 ? next.place : now.place, n = rotate(q, float3(0, 0, 1)), look = normalize(p - frame.eye.xyz);
     float life = saturate(1 - t / mix(0.55, 2.1, d)) * smoothstep(0.0, 0.004, t);
-    float3 colour = picture.sample(s, float2(0.3 + 0.4 * b, 0.3 + 0.4 * c), level(3)).rgb, light = studio(reflect(look, dot(n, look) > 0 ? -n : n)) * 0.22 * frame.eye.w;
+    float3 colour = picture.sample(s, float2(0.3 + 0.4 * b, 0.3 + 0.4 * c), level(3)).rgb, light = studio(reflect(look, dot(n, look) > 0 ? -n : n)) * 0.32 * frame.eye.w;
     float solid = 0.6 * life * now.rest;
     Splinter out;
     out.at = life > 0 ? project(p + rotate(q, float3(shape * size, 0)), frame) : float4(0, 0, -1, 1);
@@ -223,29 +251,6 @@ vertex Splinter dustVertex(uint corner [[vertex_id]], uint i [[instance_id]], co
 }
 
 fragment float4 dustFragment(Splinter in [[stage_in]]) { return in.colour; }
-
-// MARK: Sparks
-
-/// What the light at the end throws up: `place` has the moment too, `about` is three chances and the side it goes to.
-struct Spark { float4 place; float4 about; };
-
-vertex Splinter sparkVertex(uint corner [[vertex_id]], uint i [[instance_id]], const device Spark *sparks [[buffer(0)]], constant Frame &frame [[buffer(2)]]) {
-    Spark spark = sparks[i];
-    float t = frame.time.y - spark.place.w, a = spark.about.x, b = spark.about.y, life = mix(0.22, 0.62, spark.about.z), slow = (1 - exp(-3.2 * t)) / 3.2;
-    float3 p = spark.place.xyz + float3(spark.about.w * mix(40, 260, a), mix(60, 330, b * b), 0) * slow;
-    float glow = t < 0 || t > life ? 0 : smoothstep(0.0, 0.03, t) * pow(1 - t / life, 1.3) * (0.6 + 0.4 * sin(t * 46 + a * 90));
-    float2 shape = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1);
-    Splinter out;
-    out.at = glow > 0 ? project(p + float3(shape * mix(0.9, 2.0, a), 0), frame) : float4(0, 0, -1, 1);
-    out.colour = float4((frame.colour.rgb * 4 + 1.6) * glow, 0);
-    out.place = shape;
-    return out;
-}
-
-fragment float4 sparkFragment(Splinter in [[stage_in]]) {
-    float d = length(in.place);
-    return in.colour * (smoothstep(1.0, 0.0, d) * 0.5 + smoothstep(0.35, 0.0, d) * 1.6);
-}
 
 // MARK: Putting together
 
@@ -311,7 +316,8 @@ fragment float4 lastFragment(Flat in [[stage_in]], texture2d<float> whole [[text
     float most = last.more.x;
     // Light in the air: from what shines, from the place of the hit, and the one that runs along the edge.
     float3 light = glow.sample(s, in.uv).rgb * 0.28 + wide.sample(s, in.uv).rgb * 0.15;
-    light += last.light.rgb * last.light.w * exp(-dot(at * float2(1, 1.2), at * float2(1, 1.2)) / 3600);
+    float2 from = at * float2(1, 1.2);
+    light += last.light.rgb * last.light.w * (exp(-dot(from, from) / 330) * 1.3 + exp(-dot(from, from) / 3600) * 0.32);
     float ahead = abs(at.x) - last.wave.x, run = ahead > 0 ? exp(-ahead * ahead / 60) : 0.16 + 0.84 * exp(ahead / last.wave.y);
     light += last.light.rgb * last.wave.z * (run * 2.4 * exp(-at.y * at.y / 3.0) + (ahead > 0 ? exp(-ahead * ahead / 500) : exp(ahead / last.wave.y)) * 0.16 * exp(-at.y / 13));
     light *= border;

@@ -43,7 +43,8 @@ enum StatusImage {
 
     private static var last: (of: NSImage, image: NSImage)?
 
-    static func make(_ history: History, style: BarStyle) -> NSImage {
+    /// Without `isExact` one percent more or less is not worth a new picture.
+    static func make(_ history: History, style: BarStyle, isExact: Bool = true) -> NSImage {
         let isBad = history.verdict != .calm, busy = history.busy, last = history.last
         let memory = last.asked / max(1, history.machine.memory)
         // Whole pixels and whole percents: anything finer is not seen.
@@ -55,7 +56,7 @@ enum StatusImage {
             case .level: [Int((busy * 16).rounded())]
             }
         }()
-        if let ready = ready[style], ready.key == key { return ready.image }
+        if let ready = ready[style], ready.key == key || !isExact && isNear(ready.key, key, style) { return ready.image }
         let ink = isBad ? Theme.amber : .black
         let image = switch style {
         case .row: row(percent(busy), percent(memory), ink)
@@ -68,6 +69,11 @@ enum StatusImage {
         image.accessibilityDescription = t("Пульс: процесор \(Format.percent(busy)), пам’ять \(Format.percent(memory))", "Puls: CPU \(Format.percent(busy)), memory \(Format.percent(memory))") + (isBad ? t(", Mac перевантажений", ", the Mac is overloaded") : "")
         ready[style] = (key, image)
         return image
+    }
+
+    /// Only numbers can wait. The other styles are drawings, and they live from small steps.
+    private static func isNear(_ old: [Int], _ new: [Int], _ style: BarStyle) -> Bool {
+        (style == .row || style == .numbers) && old.prefix(2) == new.prefix(2) && zip(old, new).allSatisfy { abs($0 - $1) <= 1 }
     }
 
     private static func percent(_ share: Double) -> Int { Int((share * 100).rounded()) }

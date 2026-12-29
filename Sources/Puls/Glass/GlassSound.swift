@@ -28,14 +28,15 @@ struct GlassSound: Sendable {
 
         // The hit: dry, and under a heavy one there is a low push.
         var hit = Track(count)
-        for _ in 0..<2 { hit.tone(zero, between(650, 1300) * (1 - 0.35 * weight), between(0.004, 0.006), 0.4, 0) }
-        for _ in 0..<4 { hit.tone(zero + between(0, 0.003), between(2100, 4300), between(0.003, 0.006), 0.35, 0) }
+        for _ in 0..<2 { hit.tone(zero, between(650, 1300) * (1 - 0.35 * weight), between(0.004, 0.006), 0.28, 0) }
+        for _ in 0..<4 { hit.tone(zero + between(0, 0.003), between(2100, 4300), between(0.003, 0.006), 0.25, 0) }
+        hit.push(zero, from: 190, to: 140, 0.012, 0.35 + 0.35 * weight)
         hit.noise(zero, 3600, 0.0022, 0.9, 0, 1.8)
         hit.noise(zero, between(700, 1000), 0.0035, 0.5, 0, 0.5)
         hit.push(zero, from: 230, to: 92, 0.012 + 0.040 * weight, 1.5 * weight)
 
         // For a moment the glass holds. This is how it sounds under strain, until it gives in.
-        let snap = zero + clock.still + clock.cracks * 0.85
+        let snap = zero + clock.snap, over = zero + clock.over
         var strain = Track(count)
         for (pitch, loud) in [(1180.0, 1.0), (1870, 0.7), (3090, 0.45)] { strain.strain(from: zero, to: snap, pitch * between(0.92, 1.08) * pow(2, -4 * weight / 12), rising: between(1.04, 1.06), loud) }
 
@@ -49,36 +50,54 @@ struct GlassSound: Sendable {
                 if between(0, 1) < 0.4 { cracks.tone(at, between(2400, 6000), between(0.002, 0.005), 0.16, between(-0.1, 0.1)) }
             }
         }
-        for part in [0.55, 0.76, 0.96] { cracks.noise(zero + clock.still + clock.cracks * part, between(4000, 8000), between(0.0010, 0.0022), Self.gain(3 + 3 * part), between(-0.15, 0.15), 0.8) }
-
-        // It breaks. The first moment is sharp. Then the time goes slowly, so the rest is drawn out and deep, and gets fast and bright
-        // together with the picture. It comes in handfuls: evenly spread it would only rustle.
-        var crash = Track(count)
-        let handfuls = (0..<(6 + Int(6 * weight))).map { _ in 0.010 + 0.095 * pow(between(0, 1), 1.3) }
-        for index in 0..<(48 + Int(44 * weight)) {
-            let isFirst = index % 3 == 0, slowed = index % 4 == 1 ? between(0.004, 0.100) : handfuls.randomElement()! + between(-0.003, 0.003)
-            let at = isFirst ? snap + between(0, 0.018) : zero + clock.real(slowed), slow = isFirst ? 1 : pow(clock.pace(at - zero), 0.28)
-            let loud = Self.gain(between(-14, 0)), pan = between(-0.35, 0.35), quiet = (0.23...0.42).contains(at - zero) ? Self.gain(-2 * weight) : 1
-            crash.noise(at, (index % 5 == 0 ? between(5800, 9500) : between(1600, 5800)) * slow, between(0.004, 0.011 + 0.007 * weight) / slow, loud * 0.7 * quiet, pan, 1.1)
-            crash.contact(at, between(1600, 4200) * slow, between(0.012, 0.038) / slow, loud * 0.8, pan, 0.3)
+        for part in [0.04, 0.46, 0.83] {
+            let at = zero + clock.still + clock.cracks * (part + between(-0.04, 0.04)), pan = between(-0.15, 0.15)
+            cracks.noise(at, between(3200, 6500), between(0.0014, 0.0026), Self.gain(6 + 3 * part), pan, 0.9)
+            cracks.noise(at + 0.001, between(1100, 1900), between(0.002, 0.004), Self.gain(3 * part), pan, 0.8)
         }
+
+        // It breaks at full speed. The first moment is sharp, the rest comes in handfuls: evenly spread it would only rustle.
+        var crash = Track(count)
+        let handfuls = (0..<(6 + Int(6 * weight))).map { _ in 0.010 + (clock.burst + clock.brake) * pow(between(0, 1), 1.4) }
+        for index in 0..<(48 + Int(44 * weight)) {
+            let later: Double = index % 3 == 0 ? between(0, 0.018) : handfuls.randomElement()! + between(-0.003, 0.003), at = snap + later, slow = pow(clock.pace(at - zero), 0.28)
+            let loud = Self.gain(between(-14, 0)), pan = between(-0.35, 0.35), pitch: Double = index % 5 == 0 ? between(5800, 9500) : between(1600, 5800)
+            crash.noise(at, pitch * slow, between(0.004, 0.011 + 0.007 * weight), loud * 0.7, pan, 1.1)
+            crash.contact(at, between(1500, 3900) * slow, between(0.010, 0.030), loud * 0.8, pan, 0.4)
+        }
+        // Under that the thick glass crunches: dry, low and without any tone.
+        var crunch = Track(count)
+        for _ in 0..<(16 + Int(22 * weight)) {
+            let part = pow(between(0, 1), 0.8), at = snap + 0.004 + (0.055 + 0.065 * weight) * part, pan = between(-0.3, 0.3)
+            crunch.noise(at, between(620, 2300), between(0.003, 0.008), Self.gain(between(-8, 0) - 5 * part), pan, 0.9)
+        }
+        // Under a heavy one, the air gives a push.
+        var deep = Track(count)
+        deep.push(snap, from: 190, to: 58, 0.030 + 0.075 * weight, 1)
+
+        // The time almost stops, and it is silent. Before it goes on, it takes a breath: a little of the break, backwards.
+        var breath = Track(count)
+        breath.backwards(crash, from: snap + 0.004, until: over - 0.005, long: 0.085 + 0.025 * weight)
 
         // Every piece that lands, the loudest of them. The small ones are high. The largest has a voice of its own: the ear can follow it.
         var falling = Track(count)
         func pitch(_ size: Double) -> Double { max(1700, min(7200, 5200 * pow(size / scene.fall.side * 20, -0.42))) }
         let heard = scene.hits.sorted { $0.speed * $0.size > $1.speed * $1.size }.prefix(46 + Int(34 * weight)).sorted { $0.time < $1.time }
-        let largest = heard.max { $0.size < $1.size }?.piece, voice = [1, 1.41, 1.87, 2.53, 3.24].map { $0 * between(0.96, 1.04) }
+        // Large ones are heard as such: lower, and with a body.
+        let large = Set(scene.pieces.indices.sorted { scene.pieces[$0].reach > scene.pieces[$1].reach }.prefix(5)), largest = heard.max { $0.size < $1.size }?.piece, voice = [1, 1.41, 1.87, 2.53, 3.24].map { $0 * between(0.96, 1.04) }
         var turns = 0.0
         for (index, landed) in heard.enumerated() {
             let at = zero + clock.real(landed.time), isLast = index == heard.count - 1, pan = max(-0.7, min(0.7, landed.side / 420))
-            let loud = Self.gain(isLast ? -5 : max(-20, 20 * log10(landed.speed / 900) + between(-5, 0)))
+            let loud = Self.gain(isLast ? -11.5 + 2.5 * weight : max(-20, 20 * log10(landed.speed / 900) + between(-5, 0)))
             if landed.piece == largest {
                 for ratio in voice { falling.tone(at, pitch(landed.size) * 0.8 * ratio, max(0.035, 0.14 - 0.03 * turns) / pow(ratio, 0.7), loud * Self.gain(between(-6, 0) - 5 * (ratio - 1)) * 0.5, pan) }
                 falling.noise(at, pitch(landed.size) * 1.4, between(0.0015, 0.004), loud * 1.4, pan, 1.4)
                 turns += 1
             } else {
-                falling.contact(at, pitch(landed.size) * between(0.9, 1.1), between(0.020, 0.075) * (between(0, 1) < 0.3 ? 1 : 0.5), loud, pan, isLast ? 0.4 : between(0.48, 0.66),
+                let isLarge = large.contains(landed.piece), low: Double = isLarge ? pow(2, between(-7, -4) / 12) : isLast ? 0.79 + 0.10 * weight : 1, long: Double = isLast ? 0.45 + 0.20 * weight : between(0, 1) < 0.3 ? 1 : 0.5
+                falling.contact(at, pitch(landed.size) * between(0.9, 1.1) * low, between(0.020, 0.075) * long, isLarge ? loud : loud * 0.8, pan, isLast ? 0.4 : between(0.48, 0.66),
                                 dull: between(0, 1) < 0.35 ? between(0.45, 0.65) : 1, first: isLast ? Self.gain(-3) : 1)
+                if isLarge { falling.noise(at, between(470, 850), between(0.004, 0.008), loud * 1.2, pan, 0.9) }
             }
         }
 
@@ -93,11 +112,14 @@ struct GlassSound: Sendable {
         let whole = crash.loudness(snap, snap + 0.09)
         hit.set(whole * Self.gain(-7 + 5 * weight), from: zero, to: zero + 0.015)
         strain.set(whole * Self.gain(-26 + 5 * weight), from: zero + 0.01, to: snap)
-        cracks.set(whole * Self.gain(-10), from: zero + clock.still + clock.cracks * 0.2, to: zero + clock.still + clock.cracks)
-        falling.set(whole * Self.gain(-13), from: zero + clock.real(0.12), to: zero + clock.real(0.62))
+        cracks.set(whole * Self.gain(-6), from: zero + clock.still + clock.cracks * 0.2, to: zero + clock.still + clock.cracks)
+        deep.set(whole * Self.gain(-22 + 14 * weight), from: snap, to: snap + 0.06)
+        crunch.set(whole * Self.gain(-3), from: snap, to: snap + 0.09)
+        breath.set(whole * Self.gain(-21), from: over - 0.055, to: over - 0.005)
+        falling.set(whole * Self.gain(-13), from: over, to: over + 0.45)
         air.set(whole * Self.gain(-24), from: zero - 0.06, to: zero)
         light.set(whole * Self.gain(-31.5), from: zero + scene.rest - GlassScene.ending, to: zero + scene.rest - GlassScene.ending + GlassScene.sweep)
-        samples = Self.master([air, hit, strain, cracks, crash, falling, light], peak: Self.gain(-9 + 6 * weight))
+        samples = Self.master([air, hit, strain, cracks, crash, crunch, deep, breath, falling, light], peak: Self.gain(-9 + 6 * weight))
     }
 
     /// A fit of trembling: like glasses in a cupboard when a lorry drives by. So quiet that it is rather felt than heard.
@@ -281,6 +303,16 @@ struct GlassSound: Sendable {
                 let part = Double(i) / Double(count), last = Double(count - i) / rate
                 phase += 2 * .pi * pitch * (1 + (rising - 1) * part + 0.03 * (grip - 0.5)) / rate
                 add(sin(phase) * loud * grip * (0.35 + 0.65 * part) * min(1, Double(i) / rate / 0.004) * min(1, last / 0.002), first + i, SIMD2(0.707, 0.707))
+            }
+        }
+
+        /// The first moments of another layer, running back into its beginning, that is reached at `end`.
+        mutating func backwards(_ other: Track, from start: Double, until end: Double, long: Double) {
+            let first = Int(start * rate), last = Int(end * rate), count = Int(long * rate)
+            for i in 0..<count where last - i >= 0 && last - i < left.count && first + i < left.count {
+                let level = Float(1 - Double(i) / Double(count)) * min(1, Float(i) / 60)
+                left[last - i] += other.left[first + i] * level
+                right[last - i] += other.right[first + i] * level
             }
         }
 

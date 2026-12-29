@@ -23,14 +23,14 @@ private func area(_ shape: [SIMD2<Double>]) -> Double {
     @Test("Let go calmly, it falls straight down from where the hand was") func calm() {
         let fall = fall(), first = fall.icon(at: 0), soon = fall.icon(at: 0.1)
         #expect(first.place.x == 700 && first.place.y == 430)
-        #expect(soon.place.x == 700 && (410.0..<420).contains(soon.place.y))
-        #expect((0.4...0.6).contains(fall.hit))
+        #expect(soon.place.x == 700 && (412.0..<430).contains(soon.place.y))
+        #expect((0.4...0.65).contains(fall.hit))
     }
 
     @Test("Let go right at the edge, it breaks there and then") func low() {
         let fall = fall(from: CGPoint(x: 700, y: 12))
         #expect(fall.hit == 0 && fall.icon(at: 0).place.y > 20)
-        #expect(GlassScene(fall).poses(at: 0.5).allSatisfy { $0.place.x.isFinite && $0.place.y.isFinite })
+        #expect(GlassScene(fall).poses(at: 0.5, isWhole: false).allSatisfy { $0.place.x.isFinite && $0.place.y.isFinite })
     }
 
     @Test("Thrown, it flies on at once") func thrown() {
@@ -61,29 +61,58 @@ private func area(_ shape: [SIMD2<Double>]) -> Double {
     @Test("The slowed time only goes forward, and it can be turned back", arguments: [0.0, 0.5, 1]) func clock(weight: Double) {
         let clock = GlassScene.Clock(weight: weight), times = stride(from: 0, to: 2, by: 0.01).map(clock.slowed)
         #expect(zip(times, times.dropFirst()).allSatisfy { $0 <= $1 })
-        #expect(clock.slowed(clock.still) == 0 && clock.cracked(clock.still) == 0 && clock.cracked(clock.still + clock.cracks) == 1)
+        #expect(clock.cracked(clock.still) == 0 && clock.cracked(clock.snap) == 1 && clock.slowed(clock.snap) == 0)
         for slowed in [0.01, 0.1, 0.7] { #expect(abs(clock.slowed(clock.real(slowed)) - slowed) < 1e-6) }
+    }
+
+    @Test("It bursts at full speed, hangs in the air, and falls at full speed", arguments: [0.0, 0.5, 1]) func hanging(weight: Double) {
+        let clock = GlassScene.Clock(weight: weight), hanging = clock.snap + clock.burst + clock.brake
+        #expect(clock.pace(clock.snap + 0.03) == 1 && clock.pace(hanging + clock.hang / 2) < 0.12 && clock.pace(clock.over + 0.01) == 1)
+        // The heavier the app, the longer it is.
+        #expect(clock.hang > (weight == 1 ? 0.3 : 0.1) && clock.over < 0.8)
     }
 
     @Test("The pieces are the whole icon, nothing is missing and nothing is twice") func pieces() {
         let scene = GlassScene(fall())
-        // The front of every piece: triangles from its middle, one after the other.
-        var sum = 0.0
-        for corner in stride(from: 0, to: scene.corners.count, by: 3) where scene.corners[corner].kind == 0 {
-            sum += abs(area(scene.corners[corner..<corner + 3].map { SIMD2(Double($0.flat.0), Double($0.flat.1)) }))
+        for (glass, count) in [(scene.whole, 1), (scene.broken, scene.pieces.count)] {
+            // The front of every plate: triangles from its middle, one after the other.
+            let fronts = stride(from: 0, to: glass.corners.count, by: 3).filter { glass.corners[$0].kind == 0 }.map { first in
+                abs(area(glass.corners[first..<first + 3].map { SIMD2(Double($0.flat.0), Double($0.flat.1)) }))
+            }
+            #expect(glass.plates.count == count && abs(fronts.reduce(0, +) / area(scene.fall.around) - 1) < 0.01)
         }
-        #expect(abs(sum / area(scene.fall.around) - 1) < 0.01)
+    }
+
+    @Test("The largest piece shows the middle of the icon: there everybody sees what it was") func main() throws {
+        for _ in 0..<8 {
+            let scene = GlassScene(fall(memory: .random(in: 0.05...9)))
+            let sizes = scene.broken.plates.map { plate in
+                plate.sides.indices.reduce(0) { sum, side in sum + abs(area(scene.broken.corners[plate.first + side * 12..<plate.first + side * 12 + 3].map { SIMD2(Double($0.flat.0), Double($0.flat.1)) })) }
+            }
+            let middle = try #require(scene.pieces.indices.min { simd_length(scene.pieces[$0].middle) < simd_length(scene.pieces[$1].middle) })
+            #expect(sizes[middle] > scene.fall.side * scene.fall.side * 0.03 && sizes.count > 15)
+        }
+    }
+
+    @Test("Every side of every piece is drawn once, and the nearest piece last") func order() throws {
+        let scene = GlassScene(fall()), eye = SIMD3<Float>(0, 180, 900)
+        for time in [0, scene.hit, scene.hit + scene.clock.snap + 0.1, scene.hit + scene.rest] {
+            let isWhole = scene.isWhole(at: time), glass = isWhole ? scene.whole : scene.broken, order = scene.order(at: time, eye: eye)
+            #expect(order.sorted() == (0..<UInt32(glass.corners.count)).map(\.self))
+            let far = scene.poses(at: time, isWhole: isWhole).map { simd_length(SIMD3($0.place.x, $0.place.y, $0.place.z) - eye) }
+            #expect(far[Int(glass.corners[Int(try #require(order.last))].piece)] == far.min())
+        }
     }
 
     @Test("Before the cracks it is one plate, then every piece goes its own way") func poses() {
         let scene = GlassScene(fall())
-        #expect(scene.poses(at: 0).count == 1 && scene.poses(at: scene.hit).count == 1)
-        #expect(scene.poses(at: scene.hit + scene.clock.still + 0.001).count == scene.pieces.count)
-        #expect(scene.poses(at: scene.hit + scene.rest).allSatisfy { $0.place.x.isFinite && $0.turn.x.isFinite })
+        #expect(scene.isWhole(at: 0) && scene.isWhole(at: scene.hit) && !scene.isWhole(at: scene.hit + scene.clock.still + 0.001))
+        #expect(scene.poses(at: 0, isWhole: true).count == 1 && scene.poses(at: scene.hit + scene.clock.still + 0.001, isWhole: false).count == scene.pieces.count)
+        #expect(scene.poses(at: scene.hit + scene.rest, isWhole: false).allSatisfy { $0.place.x.isFinite && $0.turn.x.isFinite })
     }
 
     @Test("At the end the pieces lie on the edge of the screen") func lying() {
-        let scene = GlassScene(fall()), last = scene.poses(at: scene.hit + scene.rest - GlassScene.ending)
+        let scene = GlassScene(fall()), last = scene.poses(at: scene.hit + scene.rest - GlassScene.ending, isWhole: false)
         // What comes at the viewer falls past the edge, and that is only a small part.
         let low = last.filter { $0.place.z < 40 && $0.place.y < 60 && $0.place.y > -8 }
         #expect(Double(low.count) > Double(last.count) * 0.65)
@@ -93,6 +122,18 @@ private func area(_ shape: [SIMD2<Double>]) -> Double {
         let scene = GlassScene(fall(memory: 8)), end = scene.rest - GlassScene.ending
         #expect(scene.hits.count > 40)
         #expect(scene.hits.allSatisfy { scene.clock.real($0.time) < end + scene.pieces[$0.piece].gone + 0.01 })
+    }
+
+    @Test("When the graphics are busy, a frame gets simpler until it comes in time, and then better again") func effort() {
+        // Six times slower than it should be, a frame of full quality takes 24 of the 16.7 ms it has.
+        var effort = 1.0, took = 0.0, late = 0
+        for index in 0..<120 {
+            effort = GlassShow.effort(effort, took: took, of: 1 / 60)
+            took = (0.001 + 0.023 * effort) * (index < 60 ? 1 : 1.0 / 6)
+            if index > 2, took > 1.0 / 60 { late += 1 }
+        }
+        #expect(late == 0 && effort == 1)
+        #expect(GlassShow.effort(1, took: 0.004, of: 1 / 60) == 1 && GlassShow.effort(0.2, took: 1, of: 1 / 60) == 0.2)
     }
 
     @Test("The outline of a picture goes around it") func outline() throws {
@@ -152,8 +193,21 @@ private func area(_ shape: [SIMD2<Double>]) -> Double {
         for (first, second) in zip(high, high.dropFirst()) { #expect(second.at - first.at - first.long > 0.45) }
     }
 
-    @Test("In a fast hand it has no time to tremble") func fast() {
-        #expect(held(800, speed: 1500).shake < 0.05)
+    @Test("High up it leans over to look down, stops dead and starts back") func look() {
+        var fear = Fear(), before = SIMD2(0.0, 0.0), looks = 0, isLooking = false, isStill = false
+        for index in 0..<1200 {
+            fear.step(1.0 / 60, at: SIMD2(400, 800), height: 800, isOut: true)
+            if fear.nod > 0.3 { (looks, isLooking) = (looks + (isLooking ? 0 : 1), true) } else if fear.nod < 0 { isLooking = false }
+            if isLooking, simd_length(fear.shake) < 0.02, simd_length(before) < 0.02 { isStill = true }
+            #expect(abs(fear.nod) < 0.8)
+            before = fear.shake
+        }
+        #expect((5...25).contains(looks) && isStill)
+    }
+
+    @Test("In a fast hand it has no time to be afraid") func fast() {
+        let (fear, shake) = held(800, speed: 1500)
+        #expect(shake < 0.05 && abs(fear.nod) < 0.02)
     }
 }
 

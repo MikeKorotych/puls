@@ -187,6 +187,7 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
 
     @Test func names() {
         #expect(Format.processName("Browser Helper (Renderer)") == "Browser")
+        #expect(Format.processName("Messenger (GPU)") == "Messenger")
         #expect(Format.processName("node") == "node")
         #expect(Format.processName(" Helper") == " Helper")
     }

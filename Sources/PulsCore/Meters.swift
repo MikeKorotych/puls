@@ -91,9 +91,9 @@ enum Meters {
                 let header = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr.self)
                 guard header.ifm_msglen > 0 else { break }
                 if Int32(header.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= size {
-                    let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
-                    var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
-                    if if_indextoname(UInt32(message.ifm_index), &name) != nil, String(cString: name).hasPrefix("en") {
+                    // The name stands right behind the numbers. Asking macOS for it takes longer than everything else here together.
+                    let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self), name = offset + MemoryLayout<if_msghdr2>.size + 8
+                    if name + 1 < size, raw[name] == UInt8(ascii: "e"), raw[name + 1] == UInt8(ascii: "n") {
                         received += Double(message.ifm_data.ifi_ibytes)
                         sent += Double(message.ifm_data.ifi_obytes)
                     }
