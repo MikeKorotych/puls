@@ -5,32 +5,24 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>Puls</title>
     <sparkle:bundleIdentifier>com.mikekorotych.puls</sparkle:bundleIdentifier>
     <item>
-      <title>Puls 1.3.1</title>
-      <pubDate>Tue, 29 Dec 2026 02:31:17 +0000</pubDate>
-      <sparkle:version>4</sparkle:version>
-      <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+      <title>Puls 1.3.2</title>
+      <pubDate>Tue, 29 Dec 2026 21:03:38 +0000</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text"><![CDATA[- The breaking is made anew. Cracks run through the glass, it bursts, the pieces hang in the air for a moment and rain down. The largest one still shows which app it was.
-- The pieces are clear glass with the icon painted on the back, so the light runs over them.
-- High up the app leans over to look down, holds its breath and starts back.
-- Something heavy makes the whole panel jump.
-- A new sound: dry cracks, silence while the pieces hang, then a rain of glass.
-- When the graphics of the Mac are busy, the blur gets simpler and the motion stays even.
-- Puls itself takes less of the processor: it counts the apps twice as fast.
+      <description sparkle:format="plain-text"><![CDATA[- Bring an app back and its row is back at once, and it stays in the list. Before, an app that had just been opened took so little that the list left it among the other programs.
+- The app opens behind your windows and does not get in the way.
+- When macOS cannot open it, the panel says so and offers to try again.
 
 ---
 
-- Розбивання зроблено заново. Скло вкривається тріщинами, розлітається, уламки на мить зависають у повітрі й сиплються дощем. На найбільшому ще видно, що це була за програма.
-- Уламки – прозоре скло з іконкою на звороті, тому по них пробігає світло.
-- На висоті програма нахиляється глянути вниз, затамовує подих і відсахується.
-- Від чогось важкого підстрибує вся панель.
-- Новий звук: сухий тріск, тиша, поки уламки висять, а тоді дощ зі скла.
-- Коли графіка Mac зайнята, спрощується розмиття, а рух лишається рівним.
-- Сам «Пульс» бере менше процесора: програми він рахує вдвічі швидше.]]></description>
-      <enclosure url="https://github.com/MikeKorotych/puls/releases/download/v1.3.1/Puls-1.3.1.dmg" type="application/octet-stream" sparkle:edSignature="CmiCSApJVIfJtR0inhd+Gn8aQvQcmKG9JMRLtTCUX1F0rWX6pGvwto9jzWRypSqzakCWsjYe5A/LsuaeIjLVBg==" length="4412712"></enclosure>
+- Повернута програма одразу знову має свій рядок і лишається в списку. Раніше щойно відкрита займала так мало, що список ховав її серед решти програм.
+- Вона відкривається позаду вікон і не заважає.
+- Якщо macOS не може її відкрити, панель так і скаже й запропонує спробувати ще раз.]]></description>
+      <enclosure url="https://github.com/MikeKorotych/puls/releases/download/v1.3.2/Puls-1.3.2.dmg" type="application/octet-stream" sparkle:edSignature="Rd28o3ZUwF1RuBM+xJFw8kkokaTeOysUIT+SaKNFPHkS9c1OVAgIfyrCz5zWIUPvNDKM53/2+yFQQ1TedFAbBg==" length="4452971"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: QK+YzSeAsExAq17mmllrRtwbWmPI/kb59ZebS7b59Zundyp1o1rFXD8htXe51bJv8hcK79gHKr7iWLcI+aoUBw==
-length: 2851
+edSignature: iBI4Lee1s7aGZNwRU0eKK2OvJJ+G8WUyGG3FzE1T++gnAOgp/wwCSRLcHbQXu7eQeC/nvK5ld2aR6ly1d+z3Bg==
+length: 1982
 -->
