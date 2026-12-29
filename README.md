@@ -64,7 +64,7 @@ Take an app by its row or by its part of a bar, carry it over the edge of the pa
 
 - An app gets the same request as from ⌘Q, so it can still ask about unsaved work. If it stays, its row comes back in ten seconds, and one click takes you to it.
 - A command without a window gets the signal that Activity Monitor sends for “Quit”.
-- Let go inside the panel or press Escape, and nothing happens. “Bring back” opens an app that you have thrown out by mistake.
+- Let go inside the panel or press Escape, and nothing happens. “Bring back” opens an app that you have thrown out by mistake, and its row returns to the list.
 - macOS itself stays where it is.
 
 The same without dragging: click the row and press “Quit…”. With Reduce Motion the app just disappears. The sound of the glass goes together with the sounds of the interface: System Settings → Sound.

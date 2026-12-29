@@ -99,6 +99,24 @@ private func second(_ load: Double, short: Bool = false, _ apps: [Owner: Use] = 
         #expect(abs(history.uses[.macOS]!.cpu - 0.56) < 1e-9)
     }
 
+    /// Just opened, it takes less than the others, and without this it would be lost among them.
+    @Test func whoeverIsBroughtBackHasARow() {
+        let messenger = Owner.app(path: "/Applications/Messenger.app")
+        let big = (1...6).map { Owner.app(path: "/Applications/Big \($0).app") }
+        var apps = Dictionary(uniqueKeysWithValues: big.enumerated().map { ($1, Use(memory: Double(9 - $0) * giga)) })
+        #expect(history([second(0.1, apps)]).leaders(5) == Array(big.prefix(5)))
+        // It is opening and there is nothing to count yet.
+        #expect(history([second(0.1, apps)]).leaders(5, keeping: [messenger]) == big.prefix(5) + [messenger])
+        apps[messenger] = Use(memory: 0.2 * giga)
+        let history = history([second(0.1, apps)])
+        #expect(!history.leaders(5).contains(messenger))
+        #expect(history.leaders(5, keeping: [messenger]) == big.prefix(5) + [messenger])
+        // Thrown out once more, it goes like everyone else.
+        #expect(history.leaders(5, without: [messenger], keeping: [messenger]) == Array(big.prefix(5)))
+        // Among the heaviest by itself, it takes one of their rows and not one more.
+        #expect(history.leaders(5, keeping: [big[2]]) == Array(big.prefix(5)))
+    }
+
     @Test func nothingYet() {
         let history = history([])
         #expect(history.verdict == .calm && history.busy == 0 && history.runs.isEmpty && history.leaders(5).isEmpty)

@@ -26,6 +26,10 @@ final class Store: ObservableObject {
     /// Asked to quit and out of sight until it is known how that has ended.
     @Published private(set) var leaving: Set<Owner> = []
     @Published private(set) var farewell: Farewell?
+    /// Brought back and not counted yet.
+    @Published private(set) var opening: Set<Owner> = []
+    /// The last ones brought back. An app that has just been opened takes little, and without this it would be lost among the others.
+    private var returned: [Owner] = []
     @Published private var simulators: [Simulator] = []
     @Published private(set) var barImage = NSImage()
     @Published private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -108,7 +112,7 @@ final class Store: ObservableObject {
         // While the panel is closed and there is nothing to compare it with, one percent more or less can wait longer.
         if age % 3 == 0 { drawBar(isExact: windows > 0 || age % 15 == 0) }
         guard windows > 0 else { return }
-        if age % 10 == 0 && !isPointed && hand.load == nil || leaders.isEmpty { leaders = newest.leaders(5, without: leaving) }
+        if age % 10 == 0 && !isPointed && hand.load == nil || leaders.isEmpty { leaders = listed }
         history = newest
         if age % 10 == 0 || Set(simulators.map(\.id)) != Set(newest.last.simulators.keys) { lookAtSimulators() }
     }
@@ -141,7 +145,7 @@ final class Store: ObservableObject {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            leaders = newest.leaders(5, without: leaving)
+            leaders = listed
             history = newest
         }
         lookAtSimulators()
@@ -154,6 +158,9 @@ final class Store: ObservableObject {
         if farewell?.state != .asked { farewell = nil }
     }
 
+    /// Who has a row of its own now.
+    private var listed: [Owner] { newest.leaders(5, without: leaving, keeping: returned) }
+
     private func drawBar(isExact: Bool = true) {
         let image = StatusImage.make(newest, style: barStyle, isExact: isExact)
         if image !== barImage { barImage = image }
@@ -164,9 +171,9 @@ final class Store: ObservableObject {
 
     // MARK: Quitting an app
 
-    /// How it goes with the app that was asked to quit last.
+    /// How it goes with the app that was asked to quit last. `lost` could not be brought back.
     struct Farewell: Equatable {
-        enum State { case asked, gone, stays }
+        enum State { case asked, gone, stays, lost }
         let owner: Owner
         /// What it held when it was asked.
         let memory: Double
@@ -183,6 +190,8 @@ final class Store: ObservableObject {
         }
         change {
             leaving.insert(owner)
+            opening.remove(owner)
+            returned.removeAll { $0 == owner }
             farewell = Farewell(owner: owner, memory: use.memory)
         }
         waits[owner]?.cancel()
@@ -211,14 +220,40 @@ final class Store: ObservableObject {
     /// False when it is not waited for any more.
     private static func pause(_ time: Duration) async -> Bool { (try? await Task.sleep(for: time)) != nil }
 
-    /// Thrown out by mistake, or waiting for an answer about unsaved work.
+    /// Waiting for an answer about unsaved work: it has to be seen.
     func show(_ owner: Owner) {
         waits[owner]?.cancel()
         change {
             leaving.remove(owner)
             farewell = nil
         }
-        if isDemo { demo?.bringBack(owner) } else { Quitting.show(owner) }
+        guard !isDemo else { return }
+        Task { await Quitting.show(owner, inFront: true) }
+    }
+
+    /// Thrown out by mistake. Its row is back at once, and the app opens behind the others so that the panel stays.
+    func bringBack(_ owner: Owner) {
+        waits[owner]?.cancel()
+        change {
+            leaving.remove(owner)
+            opening.insert(owner)
+            returned = (returned.filter { $0 != owner } + [owner]).suffix(3)
+            farewell = nil
+        }
+        waits[owner] = Task {
+            let isOpen = isDemo ? demoOpen(owner) : await Quitting.show(owner, inFront: false), start = ContinuousClock.now
+            var isCounted = false
+            // The apps are counted every two seconds. What is known right now may still be from before it has quit.
+            while isOpen, !isCounted, ContinuousClock.now - start < .seconds(15) {
+                guard await Self.pause(.seconds(2.5)) else { return }
+                isCounted = newest.last.apps[owner] != nil
+            }
+            guard !Task.isCancelled else { return }
+            change {
+                opening.remove(owner)
+                if !isCounted, farewell == nil { farewell = Farewell(owner: owner, memory: 0, state: .lost) }
+            }
+        }
     }
 
     private func say(_ state: Farewell.State, of owner: Owner) {
@@ -229,7 +264,7 @@ final class Store: ObservableObject {
     private func change(_ body: () -> Void) {
         withAnimation(Theme.unfolding) {
             body()
-            leaders = newest.leaders(5, without: leaving)
+            leaders = listed
         }
     }
 
@@ -239,6 +274,11 @@ final class Store: ObservableObject {
         if case .app(let path) = owner, path.hasSuffix("Mail.app") { return [getpid()] }
         demo?.quit(owner)
         return []
+    }
+
+    private func demoOpen(_ owner: Owner) -> Bool {
+        demo?.bringBack(owner)
+        return true
     }
 
     // MARK: Starting with the Mac

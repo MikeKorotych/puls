@@ -8,11 +8,13 @@ struct WhoView: View {
         enum Kind: Hashable { case owner(Owner), rest }
         var id: Kind
         var use: Use
+        /// Brought back a moment ago, so there are no numbers yet.
+        var isOpening = false
 
         var owner: Owner? { if case .owner(let owner) = id { owner } else { nil } }
         @MainActor var name: String { owner?.name ?? t("Решта програм", "Other programs") }
-        /// Services that the system itself runs do not listen to the user.
-        var canQuit: Bool { owner != nil && owner != .macOS && !use.isForeign }
+        /// Services that the system itself runs do not listen to the user, and an app that is still opening cannot be asked yet.
+        var canQuit: Bool { owner != nil && owner != .macOS && !use.isForeign && !isOpening }
     }
 
     @ObservedObject var store: Store
@@ -35,22 +37,26 @@ struct WhoView: View {
             MemoryBar(history: history, asked: asked, parts: stay, culprit: culprit, hand: hand, pointed: $pointed)
                 .onHover { store.isPointed = $0 }.padding(.bottom, 9)
             table(parts, culprit).padding(.horizontal, -8)
-            Unfold(store.farewell, gap: 8) { note in FarewellNote(farewell: note) { store.show(note.owner) } }
+            Unfold(store.farewell, gap: 8) { note in
+                FarewellNote(farewell: note) { note.state == .stays ? store.show(note.owner) : store.bringBack(note.owner) }
+            }
             Vitals(second: history.last)
         }
         .coordinateSpace(.named(Hand.space))
+        // Brought back, its row is folded like any new one.
+        .onChange(of: store.leaving) { if case .owner(let owner) = opened, store.leaving.contains(owner) { opened = nil } }
         .onDisappear { hand.cancel() }
     }
 
     private func parts(_ uses: [Owner: Use]) -> [Part] {
-        let top = store.leaders.filter { uses[$0] != nil }
+        let top = store.leaders.filter { uses[$0] != nil || store.opening.contains($0) }
         var rest = Use()
         for (owner, use) in uses where owner != .macOS && !top.contains(owner) {
             rest.cpu += use.cpu
             rest.memory += use.memory
             rest.count += use.count
         }
-        return top.map { Part(id: .owner($0), use: uses[$0]!) } + [Part(id: .owner(.macOS), use: uses[.macOS] ?? Use()), Part(id: .rest, use: rest)]
+        return top.map { Part(id: .owner($0), use: uses[$0] ?? Use(), isOpening: store.opening.contains($0)) } + [Part(id: .owner(.macOS), use: uses[.macOS] ?? Use()), Part(id: .rest, use: rest)]
     }
 
     private func table(_ parts: [Part], _ culprit: Part.Kind?) -> some View {
@@ -71,8 +77,21 @@ struct WhoView: View {
             }
         }
         .onHover { store.isPointed = $0 }
+        .modifier(Rows(shown: CGFloat(parts.count), count: parts.count))
         .modifier(Glide(value: parts.map(\.id)))
     }
+}
+
+/// A row that comes or goes changes the height at once, and the window would jump. Here the difference melts away together with the motion of the rows.
+private struct Rows: ViewModifier, Animatable {
+    var shown: CGFloat
+    let count: Int
+    nonisolated var animatableData: CGFloat {
+        get { shown }
+        set { shown = newValue }
+    }
+
+    func body(content: Content) -> some View { content.padding(.bottom, (shown - CGFloat(count)) * PartRow.height) }
 }
 
 /// What has become of the app that was thrown out.
@@ -86,7 +105,7 @@ private struct FarewellNote: View {
                 switch farewell.state {
                 case .asked: ProgressView().controlSize(.mini)
                 case .gone: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
-                case .stays: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warningFill)
+                case .stays, .lost: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warningFill)
                 }
             }
             .frame(width: 16).accessibilityHidden(true)
@@ -96,12 +115,20 @@ private struct FarewellNote: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             if case .app = farewell.owner, farewell.state != .asked {
-                Button(farewell.state == .gone ? t("Повернути", "Bring back") : t("Показати", "Show"), action: show).buttonStyle(CardButton())
+                Button(button, action: show).buttonStyle(CardButton())
             }
         }
         .font(.system(size: 12)).padding(.horizontal, 10).padding(.vertical, 7)
         .background(Theme.plate, in: .rect(cornerRadius: 10))
         .accessibilityElement(children: .contain)
+    }
+
+    private var button: String {
+        switch farewell.state {
+        case .stays: t("Показати", "Show")
+        case .lost: t("Ще раз", "Try again")
+        default: t("Повернути", "Bring back")
+        }
     }
 
     private var title: String {
@@ -110,13 +137,15 @@ private struct FarewellNote: View {
             return switch farewell.state {
             case .asked: t("Симулятор \(name) вимикається…", "The simulator with \(name) is shutting down…")
             case .gone: t("Симулятор \(name) вимкнено", "The simulator with \(name) is off")
-            case .stays: t("Симулятор \(name) ще вимикається", "The simulator with \(name) is still shutting down")
+            // Only an app can be brought back, so a simulator is never lost.
+            case .stays, .lost: t("Симулятор \(name) ще вимикається", "The simulator with \(name) is still shutting down")
             }
         }
         return switch farewell.state {
         case .asked: isMany ? t("Симулятори вимикаються…", "The simulators are shutting down…") : t("\(name) закривається…", "\(name) is quitting…")
         case .gone: isMany ? t("Симулятори вимкнено", "The simulators are off") : t("\(name) закрито", "\(name) has quit")
         case .stays: isMany ? t("Симулятори ще вимикаються", "The simulators are still shutting down") : t("\(name) ще працює", "\(name) is still open")
+        case .lost: t("\(name) не відкривається", "\(name) did not open")
         }
     }
 
@@ -125,6 +154,7 @@ private struct FarewellNote: View {
         return switch farewell.state {
         case .asked: t("займає \(size)", "it holds \(size)")
         case .gone: t("звільнилося \(size)", "\(size) freed")
+        case .lost: t("можливо, її перенесли або видалили", "it may have been moved or deleted")
         case .stays: farewell.owner == .simulators ? t("займають \(size)", "they hold \(size)") : farewell.owner.isSimulated ? t("займає \(size)", "it holds \(size)") : t("можливо, питає про незбережене", "it may be asking about unsaved work")
         }
     }
@@ -272,6 +302,7 @@ private struct PartRow: View {
     let isPointed: Bool
     let isOpen: Bool
     let toggle: () -> Void
+    static let height: CGFloat = 28
 
     @State private var isAsking = false
 
@@ -281,19 +312,23 @@ private struct PartRow: View {
         VStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 9) {
-                    OwnerIcon(owner: part.owner).opacity(isTaken ? 0 : 1)
+                    OwnerIcon(owner: part.owner).opacity(isTaken ? 0 : part.isOpening ? 0.5 : 1)
                     Text(part.name).fontWeight(isCulprit ? .semibold : .regular).lineLimit(1).truncationMode(.middle).layoutPriority(1)
                     if part.owner == .simulators, !isOpen, let idle = store.longestIdle { ForgottenMark(idle: idle) }
                     Spacer(minLength: 0)
-                    Text(Format.percent(part.use.cpu)).frame(width: 56, alignment: .trailing)
-                    Text(Format.size(part.use.memory)).frame(width: 66, alignment: .trailing)
+                    if part.isOpening {
+                        Text(t("відкривається…", "opening…")).foregroundStyle(Theme.quiet)
+                    } else {
+                        Text(Format.percent(part.use.cpu)).frame(width: 56, alignment: .trailing)
+                        Text(Format.size(part.use.memory)).frame(width: 66, alignment: .trailing)
+                    }
                 }
-                .padding(.horizontal, 8).padding(.vertical, 4)
+                .padding(.horizontal, 8).frame(height: Self.height)
                 .contentShape(.rect).opacity(isTaken ? 0.4 : 1)
             }
             .buttonStyle(.plain).focusEffectDisabled()
             .modifier(Grip(hand: hand, part: part) { CGRect(x: $0.minX + 8, y: $0.midY - 10, width: 20, height: 20) })
-            .accessibilityLabel(t("\(part.name): процесор \(Format.percent(part.use.cpu)), пам’ять \(Format.size(part.use.memory))", "\(part.name): CPU \(Format.percent(part.use.cpu)), memory \(Format.size(part.use.memory))"))
+            .accessibilityLabel(part.isOpening ? t("\(part.name) відкривається", "\(part.name) is opening") : t("\(part.name): процесор \(Format.percent(part.use.cpu)), пам’ять \(Format.size(part.use.memory))", "\(part.name): CPU \(Format.percent(part.use.cpu)), memory \(Format.size(part.use.memory))"))
             .accessibilityHint(isOpen ? t("Згорнути", "Collapse") : t("Показати, з чого складається", "Show what it consists of"))
             Unfold(isOpen ? part.id : nil, gap: 0) { _ in
                 VStack(spacing: 0) {
@@ -341,6 +376,7 @@ private struct PartRow: View {
 
     private var about: String {
         let count = Format.processes(part.use.count)
+        if part.isOpening { return t("Ще відкривається, тому чисел поки немає.", "Still opening, so there are no numbers yet.") }
         if part.owner == .simulators {
             return isOnlyOne ? t("Або витягніть його за край панелі.", "Or drag it off the panel.") : t("Витягніть один за край панелі, і вимкнеться лише він.", "Drag one off the panel, and only that one shuts down.")
         }

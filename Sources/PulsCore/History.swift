@@ -72,11 +72,12 @@ public struct History: Equatable, Sendable {
         return use
     }
 
-    /// The apps that take the most of the processor and the memory together.
-    public func leaders(_ count: Int, without gone: Set<Owner> = []) -> [Owner] {
+    /// The apps that take the most of the processor and the memory together, and after them those of `kept` that take less or are not counted yet.
+    public func leaders(_ count: Int, without gone: Set<Owner> = [], keeping kept: [Owner] = []) -> [Owner] {
         let uses = uses(without: gone)
-        func weight(_ use: Use) -> Double { use.memory / max(1, machine.memory) + use.cpu }
-        return uses.filter { $0.key != .macOS }.sorted { (weight($0.value), "\($0.key)") > (weight($1.value), "\($1.key)") }.prefix(count).map(\.key)
+        func weight(_ owner: Owner) -> Double { uses[owner].map { $0.memory / max(1, machine.memory) + $0.cpu } ?? 0 }
+        let sorted = Set(uses.keys).union(kept).subtracting(gone.union([.macOS])).sorted { (weight($0), "\($0)") > (weight($1), "\($1)") }
+        return sorted.prefix(count) + sorted.dropFirst(count).filter(kept.contains)
     }
 
     // MARK: The verdict

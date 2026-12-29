@@ -454,6 +454,7 @@ private struct Tag: View {
         case nil: ""
         case .rest: t("Тут багато різних програм", "Many different programs")
         case .owner(.macOS): t("Це сама macOS, її не викинути", "This is macOS itself, it stays")
+        case .owner where load?.part.isOpening == true: t("Ще відкривається", "Still opening")
         case .owner where load?.part.canQuit != true: t("Це запустила система, звідси не закрити", "The system runs it, it stays")
         case .owner(let owner):
             if load?.isOut != true { owner.name } else if owner.isSimulated { t("Відпустіть, щоб вимкнути", "Let go to shut down") } else { t("Відпустіть, щоб закрити", "Let go to quit") }

@@ -42,10 +42,12 @@ enum Quitting {
         return devices.map(\.pid)
     }
 
-    /// Opens the app or brings it forward.
-    static func show(_ owner: Owner) {
-        guard case .app(let path) = owner else { return }
-        NSWorkspace.shared.openApplication(at: URL(filePath: path), configuration: NSWorkspace.OpenConfiguration())
+    /// Opens the app or brings it forward. False when macOS could not.
+    static func show(_ owner: Owner, inFront: Bool) async -> Bool {
+        guard case .app(let path) = owner else { return false }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = inFront
+        return (try? await NSWorkspace.shared.openApplication(at: URL(filePath: path), configuration: configuration)) != nil
     }
 
     private nonisolated static func run(_ path: String, _ arguments: [String]) -> Bool {

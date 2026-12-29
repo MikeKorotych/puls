@@ -10,7 +10,7 @@ final class Demo {
     private let scene: Scene
     private var time = 0
     private var seed: UInt64 = 7
-    private var gone: Set<Owner> = []
+    private var gone: Set<Owner> = [], back: Set<Owner> = []
     private let start = Date.now
 
     init?(arguments: [String]) {
@@ -27,7 +27,10 @@ final class Demo {
     }
 
     func quit(_ owner: Owner) { gone.insert(owner) }
-    func bringBack(_ owner: Owner) { gone.remove(owner) }
+    func bringBack(_ owner: Owner) {
+        gone.remove(owner)
+        back.insert(owner)
+    }
 
     private func random() -> Double {
         seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
@@ -77,6 +80,13 @@ final class Demo {
         }
         if gone.contains(.simulators) { second.simulators = [:] }
         for owner in gone { second.apps[owner] = nil }
+        // Just opened, an app takes much less than after a day of work.
+        for owner in back {
+            guard let use = second.apps[owner] else { continue }
+            second.apps[owner]!.memory *= 0.1
+            second.apps[owner]!.cpu *= 0.1
+            lost += use.cpu * 0.9 / busy
+        }
         for core in second.cores.indices {
             second.cores[core].programs *= 1 - lost
             second.cores[core].system *= 1 - lost
