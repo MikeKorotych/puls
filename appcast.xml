@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Puls</title>
+    <sparkle:bundleIdentifier>com.mikekorotych.puls</sparkle:bundleIdentifier>
+    <item>
+      <title>Puls 1.3</title>
+      <pubDate>Tue, 29 Dec 2026 00:16:19 +0000</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>1.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="plain-text"><![CDATA[- Throw an app out: drag it off the panel and let go. It falls to the bottom of the screen, shatters like glass and quits. The more memory it held, the harder it breaks. Works from the list and from the bars.
+- Find a forgotten simulator: the row of the iOS simulators opens into a list with the app, the device and the time of the last command. Each can be thrown out on its own.
+- Updates by itself: from now on a new version is one click on the panel. The settings can turn this off.
+- A new look of the menu bar icon: both numbers in a row.
+- The settings show every look of the icon as it is right now. New switches in the look of iOS.
+- Green instead of blue. The app that is to blame stands out in amber.
+
+---
+
+- Програму можна викинути: витягніть її за край панелі й відпустіть. Вона впаде на низ екрана, розіб’ється, як скло, і закриється. Що більше пам’яті вона займала, то сильніше розіб’ється. Працює і зі списку, і зі смужок.
+- Забутий симулятор видно одразу: рядок симуляторів iOS розгортається у список із програмою, пристроєм і часом останньої команди. Кожен можна викинути окремо.
+- Оновлюється сам: відтепер нова версія – це один клік на панелі. Вимкнути можна в налаштуваннях.
+- Новий вигляд значка в рядку меню: обидва числа в ряд.
+- У налаштуваннях видно всі вигляди значка такими, якими вони є зараз. Нові перемикачі у стилі iOS.
+- Зелений замість синього. Винуватця перевантаження видно жовтим.]]></description>
+      <enclosure url="https://github.com/MikeKorotych/puls/releases/download/v1.3/Puls-1.3.dmg" type="application/octet-stream" sparkle:edSignature="7aSxru+MiF/kI4RPtzBERcyU9n6m7XwNUsDa+SuTftjI29XJhGgs8g+N0FLfdzGHhpFYxBjC+5mWDcS4IFwiCg==" length="4376157"></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: IXat6nkrkcpMqWPNRZHgAOb22o7GH/ohxW6mjMUvxrAd4C2OvKTQ26xSboWGCmPrq3B4bHainWlTwADIlBF8Dw==
+length: 3123
+-->
