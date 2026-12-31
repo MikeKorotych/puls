@@ -5,24 +5,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>Puls</title>
     <sparkle:bundleIdentifier>com.mikekorotych.puls</sparkle:bundleIdentifier>
     <item>
-      <title>Puls 1.3.2</title>
-      <pubDate>Tue, 29 Dec 2026 21:03:38 +0000</pubDate>
-      <sparkle:version>5</sparkle:version>
-      <sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
+      <title>Puls 1.3.3</title>
+      <pubDate>Thu, 31 Dec 2026 05:31:14 +0000</pubDate>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>1.3.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text"><![CDATA[- Bring an app back and its row is back at once, and it stays in the list. Before, an app that had just been opened took so little that the list left it among the other programs.
-- The app opens behind your windows and does not get in the way.
-- When macOS cannot open it, the panel says so and offers to try again.
+      <description sparkle:format="plain-text"><![CDATA[- A new icon: the same drawing, now with real depth, sharp in every size.
 
 ---
 
-- Повернута програма одразу знову має свій рядок і лишається в списку. Раніше щойно відкрита займала так мало, що список ховав її серед решти програм.
-- Вона відкривається позаду вікон і не заважає.
-- Якщо macOS не може її відкрити, панель так і скаже й запропонує спробувати ще раз.]]></description>
-      <enclosure url="https://github.com/MikeKorotych/puls/releases/download/v1.3.2/Puls-1.3.2.dmg" type="application/octet-stream" sparkle:edSignature="Rd28o3ZUwF1RuBM+xJFw8kkokaTeOysUIT+SaKNFPHkS9c1OVAgIfyrCz5zWIUPvNDKM53/2+yFQQ1TedFAbBg==" length="4452971"></enclosure>
+- Нова іконка: той самий малюнок, але об’ємний і чіткий у кожному розмірі.]]></description>
+      <enclosure url="https://github.com/MikeKorotych/puls/releases/download/v1.3.3/Puls-1.3.3.dmg" type="application/octet-stream" sparkle:edSignature="ZgnvgMW6mmNorPdOsLzQoosXAE6/qyU4tczK1wGsTN5RopFPCSbyiKjfRgUxA2aDlLmht3KMu6+lFjBaUCS+CA==" length="4144307"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: iBI4Lee1s7aGZNwRU0eKK2OvJJ+G8WUyGG3FzE1T++gnAOgp/wwCSRLcHbQXu7eQeC/nvK5ld2aR6ly1d+z3Bg==
-length: 1982
+edSignature: oJ5dvfgeUU/tyhf5up9IDOfLEwrLy58gNj3BuRq2LnV5fYeD/Slft0pU36qqojrFTUXsN1MazI7vo0FbxAZvCQ==
+length: 1369
 -->
